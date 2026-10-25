@@ -247,6 +247,11 @@ class GaussianMixture(torch.nn.Module, Sampleable, Density):
         per = torch.einsum("kij,nkj->nki", prec, diff)
         return (r[..., None] * per).sum(1)
 
+    def smoothed(self, a: float, v: float) -> "GaussianMixture":
+        """Law of a * X + sqrt(v) * Z: means a mu_k, covariances a^2 Sigma_k + v I."""
+        eye = torch.eye(self.dim, dtype=self.covs.dtype)
+        return GaussianMixture(a * self.means, a**2 * self.covs + v * eye, self.weights)
+
     @classmethod
     def random_2D(cls, nmodes: int, std: float, scale: float = 10.0, seed: float = 0.0):
         torch.manual_seed(seed)
@@ -276,3 +281,59 @@ class LangevinSDE(SDE):
 
     def diffusion_coefficient(self, xt, t):
         return torch.full_like(xt, self.sigma)
+
+
+def mala_step(x, density, h, generator=None):
+    """One Metropolis-adjusted Langevin step for dX = (1/2) grad log p dt + dW (sigma = 1).
+
+    Returns (new x, per-sample acceptance indicator). Leaves p exactly invariant for any h.
+    """
+    s = density.score_analytic(x)
+    y = x + 0.5 * h * s + math.sqrt(h) * torch.randn(x.shape, generator=generator)
+    sy = density.score_analytic(y)
+    log_q_xy = -((y - x - 0.5 * h * s) ** 2).sum(1) / (2 * h)
+    log_q_yx = -((x - y - 0.5 * h * sy) ** 2).sum(1) / (2 * h)
+    log_alpha = density.log_density(y)[:, 0] - density.log_density(x)[:, 0] + log_q_yx - log_q_xy
+    accept = torch.rand(len(x), generator=generator).log() < log_alpha
+    return torch.where(accept[:, None], y, x), accept
+
+
+class OUDiffusion:
+    """Forward OU dX = -theta X dt + sigma dW started from a GMM; every marginal is a GMM in closed form.
+
+    p_t = law of a_t X_0 + sqrt(D (1 - a_t^2)) Z with a_t = exp(-theta t), D = sigma^2 / (2 theta).
+    Sampling runs t: T -> 0 with the exact score, so only discretisation error remains.
+    """
+
+    def __init__(self, data: GaussianMixture, theta: float = 1.0, sigma: float = math.sqrt(2.0)):
+        self.data, self.theta, self.sigma = data, theta, sigma
+        self.D = sigma**2 / (2 * theta)
+
+    def marginal(self, t: float) -> GaussianMixture:
+        a = math.exp(-self.theta * t)
+        return self.data.smoothed(a, self.D * (1 - a * a))
+
+    def score(self, x, t: float):
+        return self.marginal(t).score_analytic(x)
+
+    def reverse_velocity(self, x, t: float, ode: bool):
+        """-(forward drift) + c sigma^2 score; c = 1/2 for the probability-flow ODE, 1 for the reverse SDE."""
+        c = 0.5 if ode else 1.0
+        return self.theta * x + c * self.sigma**2 * self.score(x, t)
+
+    def sample(self, x, ts, method: str = "sde", generator=None):
+        """ts decreasing from T to 0. method in {'sde', 'ode_euler', 'ode_heun'}."""
+        for t, t_next in zip(ts[:-1], ts[1:]):
+            h = t - t_next
+            if method == "sde":
+                v = self.reverse_velocity(x, t, ode=False)
+                x = x + h * v + self.sigma * math.sqrt(h) * torch.randn(x.shape, generator=generator)
+            elif method == "ode_euler":
+                x = x + h * self.reverse_velocity(x, t, ode=True)
+            elif method == "ode_heun":
+                k1 = self.reverse_velocity(x, t, ode=True)
+                k2 = self.reverse_velocity(x + h * k1, t_next, ode=True)
+                x = x + 0.5 * h * (k1 + k2)
+            else:
+                raise ValueError(method)
+        return x

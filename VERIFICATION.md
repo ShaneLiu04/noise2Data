@@ -29,9 +29,10 @@
 
 | 检查 | 结果 |
 | --- | --- |
-| `python -m pytest -q solutions/iap2026/lab1-odes-sdes/tests` | 12 个测试通过 |
+| `python -m pytest -q solutions/iap2026/lab1-odes-sdes/tests` | 16 个测试通过 |
 | `python build_notebook.py` | notebook 用 nbclient 执行完成，无报错；数值核对单元的误差为 2.4e-7 和 4.8e-7 |
 | `python run_experiments.py` | 120 个任务，8 进程，292 s；日志 `artifacts_run.log` |
-| `python make_figures.py` | 10 张图（PNG 和 PDF）以及 `artifacts/summary.json` |
-| 结果与理论对照 | OU 在 `θh=1.95` 时方差 20.16（理论 20）；ULA 模式内 RMS 与理论相差 2% 以内；Kramers 斜率 0.466（理论 0.5） |
-| `latexmk -xelatex` | `lab1_report.pdf` 14 页，`survey.pdf` 8 页，无未定义的引用 |
+| `python run_experiments.py --only mala,annealed,reverse_diffusion` | 189 个扩展任务，8 进程，99 s；日志 `artifacts_run_ext.log` |
+| `python make_figures.py` | 14 张图（PNG 和 PDF）以及 `artifacts/summary.json` |
+| 结果与理论对照 | OU 在 `θh=1.95` 时方差 20.16（理论 20）；ULA 模式内 RMS 与理论相差 2% 以内；Kramers 斜率 0.466（理论 0.5）；MALA 的 RMS 在 `h≤1.6` 时为 0.735–0.754（真值 0.75）；退火与反向 diffusion 的权重 TV 降到 0.01–0.03（统计下限约 0.017） |
+| `latexmk -xelatex` | `lab1_report.pdf` 24 页，`survey.pdf` 8 页，无未定义的引用 |

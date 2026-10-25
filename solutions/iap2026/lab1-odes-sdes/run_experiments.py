@@ -246,6 +246,117 @@ def run_metastability(job):
     return {"a": a, "rows": rows}
 
 
+# --------------------------------------------------------------------------- fixes for ULA and metastability
+
+WEIGHTS = (0.40, 0.25, 0.15, 0.12, 0.08)
+
+
+def _weighted_target():
+    """Same 5 means as the notebook target, unequal weights so mode-weight errors are visible."""
+    import torch
+
+    from lab1 import core
+
+    t = _target()
+    return core.GaussianMixture(t.means, t.covs, torch.tensor(WEIGHTS))
+
+
+def run_mala(job):
+    """ULA vs MALA from the target, sigma = 1, physical time 40: bias and acceptance vs h."""
+    torch = _setup()
+    from lab1 import core
+
+    seed, h = job["seed"], job["h"]
+    target = _target()
+    g = torch.Generator().manual_seed(seed)
+    n = 2000
+    n_steps = int(round(40.0 / h))
+    out = {"h": h}
+    for method in ("ula", "mala"):
+        x = target.sample(n, generator=torch.Generator().manual_seed(30_000 + seed))
+        acc = []
+        sim = core.EulerMaruyamaSimulator(core.LangevinSDE(1.0, target, analytic_score=True), g)
+        for i in range(n_steps):
+            if method == "ula":
+                x = sim.step(x, torch.tensor(0.0), torch.tensor(h))
+            else:
+                x, a = core.mala_step(x, target, h, generator=g)
+                acc.append(a.float().mean().item())
+        k = torch.cdist(x, target.means).argmin(1)
+        rms = torch.stack([(x[k == j] - target.means[j]).pow(2).mean() for j in range(target.nmodes)]).mean().sqrt()
+        out[method] = {"rms": rms.item(), "accept": sum(acc) / len(acc) if acc else 1.0}
+    return out
+
+
+def _annealed(target, x, budget, levels, c, g, tau_max=10.0, tau_min=0.1):
+    """NCSN-style annealed Langevin: geometric noise levels, step h_i = c (s^2 + tau_i^2), equal steps per level.
+
+    levels = 0 means plain Langevin on the target with h = c s^2.
+    """
+    import torch
+
+    s2 = target.covs[0, 0, 0].item()
+    if levels == 0:
+        taus = [0.0]
+    else:
+        taus = [tau_max * (tau_min / tau_max) ** (i / max(levels - 1, 1)) for i in range(levels)]
+    per = budget // len(taus)
+    for tau in taus:
+        p = target.smoothed(1.0, tau * tau)
+        h = c * (s2 + tau * tau)
+        for _ in range(per):
+            x = x + 0.5 * h * p.score_analytic(x) + math.sqrt(h) * torch.randn(x.shape, generator=g)
+    return x
+
+
+def run_annealed(job):
+    torch = _setup()
+    from lab1 import core
+    from lab1.metrics import mmd_rbf, mode_occupancy, occupancy_tv
+
+    seed, budget, levels = job["seed"], job["budget"], job["levels"]
+    target = _weighted_target()
+    g = torch.Generator().manual_seed(seed)
+    n = 2000
+    x0 = core.Gaussian(torch.zeros(2), 20 * torch.eye(2)).sample(n, generator=g)
+    x = _annealed(target, x0, budget, levels, 0.2, g)
+    ref = target.sample(n, generator=torch.Generator().manual_seed(40_000 + seed))
+    return {"budget": budget, "levels": levels, "occ_tv": occupancy_tv(x, target.means, target.probs),
+            "occupancy": mode_occupancy(x, target.means).tolist(), "mmd": mmd_rbf(x, ref),
+            "samples": x[:600].tolist() if seed == 0 else None}
+
+
+def _grid(kind, n, T, t_min=1e-3):
+    if kind == "uniform":
+        return [T * (1 - i / n) for i in range(n + 1)]
+    # geometric in t down to t_min, then one step to 0: small steps where the score is sharp
+    ts = [T * (t_min / T) ** (i / (n - 1)) for i in range(n)]
+    return ts + [0.0]
+
+
+def run_reverse_diffusion(job):
+    """Diffusion in miniature: forward OU on a GMM, reverse with the exact score. Only discretisation error."""
+    torch = _setup()
+    from lab1 import core
+    from lab1.metrics import mmd_rbf, mode_occupancy, occupancy_tv, sliced_w2
+
+    seed, method, n_steps, grid = job["seed"], job["method"], job["n_steps"], job["grid"]
+    target = _weighted_target()
+    diff = core.OUDiffusion(target, theta=1.0, sigma=math.sqrt(2.0))
+    g = torch.Generator().manual_seed(seed)
+    n, T = 2000, 6.0
+    x = torch.randn(n, 2, generator=g)  # p_T ~ N(0, D I) with D = 1; mean shift e^{-6} * 7.5 = 0.02
+    x = diff.sample(x, _grid(grid, n_steps, T), method, generator=g)
+    ref = target.sample(n, generator=torch.Generator().manual_seed(50_000 + seed))
+    k = torch.cdist(x, target.means).argmin(1)
+    rms = torch.stack([(x[k == j] - target.means[j]).pow(2).mean() for j in range(target.nmodes) if (k == j).sum() > 5]).mean().sqrt()
+    return {"method": method, "n_steps": n_steps, "grid": grid,
+            "nfe": 2 * n_steps if method == "ode_heun" else n_steps,
+            "mmd": mmd_rbf(x, ref), "sw2": sliced_w2(x, ref), "occ_tv": occupancy_tv(x, target.means, target.probs),
+            "occupancy": mode_occupancy(x, target.means).tolist(), "within_rms": rms.item(),
+            "samples": x[:600].tolist() if seed == 0 and n_steps in (8, 64) else None}
+
+
 # --------------------------------------------------------------------------- engineering
 
 
@@ -298,6 +409,9 @@ RUNNERS = {
     "metastability": run_metastability,
     "score_cost": run_score_cost,
     "ode_order": run_ode_order,
+    "mala": run_mala,
+    "annealed": run_annealed,
+    "reverse_diffusion": run_reverse_diffusion,
 }
 
 
@@ -319,8 +433,22 @@ def jobs():
         out += [{"family": "metastability", "a": a, "seed": k, "name": f"meta_a{a}_seed{k}"} for k in SEEDS[:3]]
     out.append({"family": "score_cost", "name": "score_cost"})
     out.append({"family": "ode_order", "name": "ode_order"})
+    for h in (0.05, 0.1, 0.2, 0.4, 0.8, 1.6):
+        out += [{"family": "mala", "h": h, "seed": k, "name": f"mala_h{h}_seed{k}"} for k in SEEDS[:3]]
+    for budget in (100, 300, 1000, 3000, 10000):
+        for levels in (0, 10):
+            out += [{"family": "annealed", "budget": budget, "levels": levels, "seed": k,
+                     "name": f"anneal_K{budget}_L{levels}_seed{k}"} for k in SEEDS[:3]]
+    for levels in (1, 2, 3, 5, 20):
+        out += [{"family": "annealed", "budget": 2000, "levels": levels, "seed": k,
+                 "name": f"anneal_K2000_L{levels}_seed{k}"} for k in SEEDS[:3]]
+    for method in ("sde", "ode_euler", "ode_heun"):
+        for grid in ("uniform", "geometric"):
+            for n_steps in (4, 8, 16, 32, 64, 128, 256):
+                out += [{"family": "reverse_diffusion", "method": method, "grid": grid, "n_steps": n_steps, "seed": k,
+                         "name": f"rev_{method}_{grid}_N{n_steps}_seed{k}"} for k in SEEDS[:3]]
     # Longest jobs first so the pool drains evenly.
-    weight = {"metastability": 6, "em_order": 5, "langevin_sigma": 4, "langevin_stepsize": 3}
+    weight = {"metastability": 6, "em_order": 5, "langevin_sigma": 4, "langevin_stepsize": 3, "mala": 3}
     return sorted(out, key=lambda j: -weight.get(j["family"], 1))
 
 

@@ -382,8 +382,192 @@ def fig_noise_bug():
     return {"noise_bug": out}
 
 
+WEIGHTS = (0.40, 0.25, 0.15, 0.12, 0.08)
+
+
+def _weighted_target(core, torch):
+    t = core.GaussianMixture.random_2D(nmodes=5, std=0.75, scale=15.0, seed=3.0)
+    return core.GaussianMixture(t.means, t.covs, torch.tensor(WEIGHTS))
+
+
+def _density_bg(ax, p, torch, lim=15):
+    grid = torch.linspace(-lim, lim, 160)
+    X, Y = torch.meshgrid(grid, grid, indexing="ij")
+    logp = p.log_density(torch.stack([X.flatten(), Y.flatten()], 1)).view(160, 160).T
+    ax.imshow(logp.clamp(min=-12), extent=[-lim, lim, -lim, lim], origin="lower", cmap="Blues", alpha=0.6)
+    ax.set_xlim(-lim, lim)
+    ax.set_ylim(-lim, lim)
+    ax.set_xticks([])
+    ax.set_yticks([])
+    ax.grid(False)
+
+
+def fig_mala():
+    plt = _plt()
+    by = defaultdict(list)
+    for r in load("mala"):
+        by[r["h"]].append(r)
+    hs = sorted(by)
+    fig, axes = plt.subplots(1, 2, figsize=(9, 3.1))
+    out = {}
+    for m, mk, lab in (("ula", "o-", "ULA (no correction)"), ("mala", "s-", "MALA (Metropolis-adjusted)")):
+        v = [ms(r[m]["rms"] for r in by[h]) for h in hs]
+        axes[0].errorbar(hs, [a for a, _ in v], yerr=[b for _, b in v], fmt=mk, ms=4, capsize=2, label=lab)
+        out[m] = {str(h): x[0] for h, x in zip(hs, v)}
+    grid = [x / 1000 for x in range(40, 1700)]
+    axes[0].plot(grid, [math.sqrt(0.5625 / (1 - h / 2.25)) for h in grid], "k--", lw=0.8, label="ULA theory")
+    axes[0].axhline(0.75, color="k", ls=":", lw=0.8, label="true $s=0.75$")
+    axes[0].set_xscale("log")
+    axes[0].set(xlabel="step size $h$", ylabel="within-mode RMS", title="(a) MALA removes the step-size bias")
+    axes[0].legend(fontsize=7)
+    acc = [ms(r["mala"]["accept"] for r in by[h]) for h in hs]
+    axes[1].errorbar(hs, [a for a, _ in acc], yerr=[b for _, b in acc], fmt="s-", color="C1", ms=4, capsize=2)
+    axes[1].axhline(0.574, color="k", ls=":", lw=0.8)
+    axes[1].text(0.06, 0.6, "0.574 (optimal in high dim)", fontsize=7)
+    axes[1].set_xscale("log")
+    axes[1].set(xlabel="step size $h$", ylabel="acceptance rate", title="(b) ...at the cost of rejections", ylim=(0.4, 1.02))
+    save(fig, "fig11_mala")
+    out["accept"] = {str(h): a for h, (a, _) in zip(hs, acc)}
+    return {"mala": out}
+
+
+def fig_annealed():
+    plt = _plt()
+    torch, core = _lab1()
+    target = _weighted_target(core, torch)
+    by = defaultdict(list)
+    for r in load("annealed"):
+        by[(r["budget"], r["levels"])].append(r)
+    fig, axes = plt.subplots(2, 2, figsize=(10, 7))
+    fig.subplots_adjust(hspace=0.35, wspace=0.35)
+    axes = axes.flatten()
+    budgets = sorted({b for b, l in by if l in (0, 10)})
+    out = {"budget": {}, "levels": {}}
+    for lv, mk, lab in ((0, "o-", "plain Langevin"), (10, "s-", "annealed, 10 levels")):
+        v = [ms(r["occ_tv"] for r in by[(b, lv)]) for b in budgets]
+        axes[0].errorbar(budgets, [a for a, _ in v], yerr=[s for _, s in v], fmt=mk, ms=4, capsize=2, label=lab)
+        out["budget"][str(lv)] = {str(b): a for b, (a, _) in zip(budgets, v)}
+    axes[0].set_xscale("log")
+    axes[0].set(xlabel="total score evaluations", ylabel="TV(mode occupancy, weights)", title="(a) budget does not fix plain Langevin")
+    axes[0].legend(fontsize=7)
+    levels = [1, 2, 3, 5, 10, 20]
+    tv = [ms(r["occ_tv"] for r in by[(2000, l)]) if (2000, l) in by else None for l in levels]
+    levels = [l for l, x in zip(levels, tv) if x]
+    tv = [x for x in tv if x]
+    mmd = [ms(max(r["mmd"], 1e-4) for r in by[(2000, l)])[0] for l in levels]
+    axes[1].errorbar(levels, [a for a, _ in tv], yerr=[s for _, s in tv], fmt="s-", ms=4, capsize=2, color="C1", label="TV")
+    ax2 = axes[1].twinx()
+    ax2.semilogy(levels, mmd, "^--", ms=4, color="C2", label=r"MMD$^2$")
+    ax2.set_ylabel(r"MMD$^2$", color="C2")
+    ax2.grid(False)
+    axes[1].set_xscale("log")
+    axes[1].set(xlabel="noise levels $L$ (2000 steps total)", ylabel="TV", title=r"(b) need enough levels, $\tau$: 10 $\to$ 0.1")
+    out["levels"] = {str(l): a for l, (a, _) in zip(levels, tv)}
+    K = 10000 if (10000, 0) in by else max(budgets)
+    occ = {lab: [st.mean(r["occupancy"][j] for r in by[key]) for j in range(5)]
+           for lab, key in (("plain", (K, 0)), ("annealed", (1000, 10)))}
+    w = 0.27
+    axes[2].bar([j - w for j in range(5)], WEIGHTS, w, color="k", alpha=0.6, label="true weight")
+    axes[2].bar(range(5), occ["plain"], w, color="C0", label=f"plain, {K} steps")
+    axes[2].bar([j + w for j in range(5)], occ["annealed"], w, color="C1", label="annealed, 1000 steps")
+    axes[2].set_xticks(range(5))
+    axes[2].set_xticklabels([f"mode {j}" for j in range(5)], fontsize=7)
+    axes[2].set(ylabel="fraction of samples", title="(c) plain Langevin freezes the init's weights")
+    axes[2].legend(fontsize=7)
+    out["occupancy"] = occ
+    for lab, key, c in (("plain", (K, 0), "C0"), ("annealed", (1000, 10), "C1")):
+        s = next(r["samples"] for r in by[key] if r["samples"])
+        s = torch.tensor(s)
+        axes[3].scatter(s[:, 0], s[:, 1], s=2, c=c, alpha=0.5, label=lab)
+    _density_bg(axes[3], target, torch, lim=12)
+    axes[3].set_aspect("equal")
+    axes[3].set_title(f"(d) final samples (plain {K} steps vs annealed 1000)", fontsize=9)
+    axes[3].legend(fontsize=7, markerscale=4, loc="lower left")
+    save(fig, "fig12_annealed")
+    return {"annealed": out}
+
+
+def fig_reverse_diffusion():
+    plt = _plt()
+    torch, core = _lab1()
+    target = _weighted_target(core, torch)
+    by = defaultdict(list)
+    for r in load("reverse_diffusion"):
+        by[(r["method"], r["grid"], r["n_steps"])].append(r)
+    fig, axes = plt.subplots(2, 3, figsize=(11, 7.2))
+    fig.subplots_adjust(hspace=0.38)
+    names = {"sde": "reverse SDE (EM)", "ode_euler": "PF-ODE Euler", "ode_heun": "PF-ODE Heun"}
+    out = {}
+    for ci, m in enumerate(("sde", "ode_euler", "ode_heun")):
+        for grid, ls in (("uniform", "-"), ("geometric", "--")):
+            ns = sorted(n for mm, gg, n in by if mm == m and gg == grid)
+            nfe = [by[(m, grid, n)][0]["nfe"] for n in ns]
+            for ax, key in ((axes[0, 0], "mmd"), (axes[0, 1], "occ_tv"), (axes[0, 2], "within_rms")):
+                v = [ms((max(r[key], 1e-4) if key == "mmd" else r[key]) for r in by[(m, grid, n)])[0] for n in ns]
+                ax.plot(nfe, v, ls, marker="o", ms=3, color=f"C{ci}", label=f"{names[m]}, {grid}" if key == "mmd" else None)
+                out.setdefault(f"{m}_{grid}", {}).setdefault(key, dict(zip(map(str, nfe), v)))
+    for ax, ttl, yl in ((axes[0, 0], r"(a) MMD$^2$ vs NFE", r"MMD$^2$"), (axes[0, 1], "(b) mode-weight TV vs NFE", "TV"),
+                        (axes[0, 2], "(c) within-mode RMS (truth 0.75)", "RMS")):
+        ax.set_xscale("log")
+        ax.set_yscale("log")
+        ax.set(xlabel="score evaluations (NFE)", ylabel=yl, title=ttl)
+    axes[0, 2].axhline(0.75, color="k", ls=":", lw=0.8)
+    axes[0, 0].legend(fontsize=6)
+    for ci, m in enumerate(("sde", "ode_euler", "ode_heun")):
+        ax = axes[1, ci]
+        _density_bg(ax, target, torch)
+        s = torch.tensor(next(r["samples"] for r in by[(m, "uniform", 8)] if r["samples"]))
+        ax.scatter(s[:, 0], s[:, 1], s=2, c=f"C{ci}", alpha=0.6)
+        r = by[(m, "uniform", 8)]
+        ax.set_title(f"(d{ci + 1}) {names[m]}, 8 steps\nNFE {r[0]['nfe']}, "
+                     f"MMD$^2$={ms(x['mmd'] for x in r)[0]:.3f}", fontsize=8)
+    fig.suptitle(r"Diffusion in miniature: forward OU ($\theta=1,\sigma=\sqrt{2}$, $T=6$) on a weighted 5-mode GMM, reversed with the exact score",
+                 fontsize=9)
+    save(fig, "fig13_reverse_diffusion")
+    return {"reverse_diffusion": out}
+
+
+def fig_forward_marginals():
+    """Where along t does the sampler decide the mode? Posterior entropy H(k | x_t) under the forward OU."""
+    plt = _plt()
+    torch, core = _lab1()
+    target = _weighted_target(core, torch)
+    diff = core.OUDiffusion(target)
+    fig, axes = plt.subplots(1, 5, figsize=(13, 2.8), gridspec_kw={"width_ratios": [1, 1, 1, 1, 1.5]})
+    for ax, t in zip(axes[:4], (0.0, 1.0, 2.0, 3.5)):
+        _density_bg(ax, diff.marginal(t), torch, lim=12)
+        ax.set_title(f"$p_t$, $t={t}$", fontsize=8)
+    g = torch.Generator().manual_seed(0)
+    ts = [x / 20 for x in range(0, 121)]
+    H, grad = [], []
+    for t in ts:
+        p = diff.marginal(t)
+        x = p.sample(4000, generator=g)
+        r = p.responsibilities(x).clamp_min(1e-12)
+        H.append(float(-(r * r.log()).sum(1).mean()))
+    ax = axes[4]
+    ax.plot(ts, H, "C0-", label=r"$\mathbb{E}\,H(k\mid x_t)$")
+    ax.axhline(-sum(w * math.log(w) for w in WEIGHTS), color="k", ls=":", lw=0.8, label="prior entropy")
+    uni = [6 * (1 - i / 16) for i in range(17)]
+    geo = [6 * (1e-3 / 6) ** (i / 15) for i in range(16)]
+    lo = ts[next(i for i, h in enumerate(H) if h > 0.1 * H[-1])]
+    hi = ts[next(i for i, h in enumerate(H) if h > 0.9 * H[-1])]
+    n_uni = sum(lo <= t <= hi for t in uni)
+    n_geo = sum(lo <= t <= hi for t in geo)
+    ax.axvspan(lo, hi, color="C0", alpha=0.08)
+    ax.plot(uni, [-0.12] * len(uni), "|", color="C2", ms=8, label=f"uniform, 16 steps ({n_uni} in band)")
+    ax.plot(geo, [-0.26] * len(geo), "|", color="C3", ms=8, label=f"geometric, 16 steps ({n_geo} in band)")
+    ax.set(xlabel="$t$ (0 = data)", ylabel="nats", ylim=(-0.4, 1.7),
+           title=f"(e) mode chosen for $t\\in[{lo:.2f},{hi:.2f}]$ (10–90% of entropy)")
+    ax.legend(fontsize=6, loc="center right")
+    save(fig, "fig14_forward_marginals")
+    i_half = next(i for i, h in enumerate(H) if h > 0.5 * H[-1])
+    return {"forward_marginals": {"t_half_entropy": ts[i_half], "band": [lo, hi], "steps_in_band": {"uniform": n_uni, "geometric": n_geo}}}
+
+
 FIGS = [fig_brownian, fig_ou, fig_orders, fig_stability, fig_langevin_snapshots,
-        fig_langevin_convergence, fig_stepsize, fig_metastability, fig_score_cost, fig_noise_bug]
+        fig_langevin_convergence, fig_stepsize, fig_metastability, fig_score_cost, fig_noise_bug,
+        fig_mala, fig_annealed, fig_reverse_diffusion, fig_forward_marginals]
 
 
 def _run(i):

@@ -11,7 +11,9 @@ from .core import (  # noqa: F401
     HeunSimulator,
     LangevinSDE,
     LinearODE,
+    OUDiffusion,
     OUProcess,
     Sampleable,
     Simulator,
+    mala_step,
 )

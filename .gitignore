@@ -17,6 +17,7 @@ Thumbs.db
 !solutions/iap2026/toy-suite/artifacts/run_full.log
 !solutions/iap2026/lab1-odes-sdes/artifacts_run.log
 !solutions/iap2026/lab1-odes-sdes/nb_build.log
+!solutions/iap2026/lab1-odes-sdes/artifacts_run_ext.log
 *.out
 
 # LaTeX build files (PDFs are kept)

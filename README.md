@@ -25,7 +25,7 @@
 
 ## Lab 1：ODE / SDE 与 Langevin
 
-[Lab 1 实现](solutions/iap2026/lab1-odes-sdes/README.md)包括 12 个测试、一份已执行的 notebook 和 120 个实验任务，另有一份 [14 页报告](reports/lab1/lab1_report.pdf)。
+[Lab 1 实现](solutions/iap2026/lab1-odes-sdes/README.md)包括 16 个测试、一份已执行的 notebook、309 个实验任务和 14 张图，另有一份 [24 页报告](reports/lab1/lab1_report.pdf)。报告最后一章是面试材料：推导速记、20 道问答、追问链、白板代码和静默 bug 清单。
 
 ![orders](solutions/iap2026/lab1-odes-sdes/artifacts/figures/fig03_orders.png)
 
@@ -35,14 +35,19 @@
 | 显式 EM 有稳定边界 | OU 在 `θh=1.95` 时方差 20.16（理论 20），`θh=2.05` 时 6e9 |
 | 未修正的 Langevin（ULA）有偏，跑多久都不消失 | 模式内 RMS 从 0.733 升到 0.919，理论 0.751 到 0.934 |
 | Langevin 跨模式慢 | 逃逸时间从 6.0 到 269，`log τ`–`a²` 斜率 0.466，Kramers 理论 0.5 |
+| MALA 消除 ULA 的偏差 | `h=1.6`：ULA 的 RMS 1.254，MALA 0.754（真值 0.75），接受率 0.50 |
+| 加步数救不了多峰权重，退火可以 | 普通 Langevin 的 TV 从 300 到 10⁴ 步都是 0.363；10 级退火 1000 步降到 0.023 |
+| OU 加精确 score 就是 diffusion | 等 NFE（32）时 Heun-ODE 0.0032，反向 SDE 0.031；等步数时 SDE 优于 Euler-ODE |
 
 ![meta](solutions/iap2026/lab1-odes-sdes/artifacts/figures/fig08_metastability.png)
+
+![reverse](solutions/iap2026/lab1-odes-sdes/artifacts/figures/fig13_reverse_diffusion.png)
 
 ## 两份 LaTeX 报告
 
 | 报告 | 内容 |
 | --- | --- |
-| [Lab 1 报告](reports/lab1/lab1_report.pdf) | 中文，ctexart，14 页：实现、问答、10 张图逐图讲解、附录推导 |
+| [Lab 1 报告](reports/lab1/lab1_report.pdf) | 中文，ctexart，24 页：实现、作业问答、14 张图逐图讲解、面试材料一章、附录推导 |
 | [面试向知识综述](reports/survey/survey.pdf) | IEEE Transactions 双栏，8 页，69 篇引用：从 SDE、flow matching、score、CFG、潜空间、快速采样、离散生成、评测到工程排错，附高频问答和静默 bug 表 |
 
 源文件和编译方法见 [`reports/`](reports/README.md)。

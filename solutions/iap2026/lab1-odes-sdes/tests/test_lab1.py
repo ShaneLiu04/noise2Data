@@ -131,3 +131,37 @@ def test_gbm_exact_solution_has_lognormal_mean(g):
     w = torch.randn(200000, generator=g)
     x = gbm.exact(torch.tensor(1.0), w, 1.0)
     assert x.mean().item() == pytest.approx(math.exp(0.3), rel=0.01)
+
+
+def _gauss_mixture_1mode(s=0.75):
+    return core.GaussianMixture(torch.zeros(1, 2), (s**2 * torch.eye(2))[None], torch.ones(1))
+
+
+def test_mala_removes_ula_bias_at_large_step(g):
+    # ULA at h=1.6 inflates the variance of N(0, s^2) by 1/(1-h/(4 s^2)) = 3.46; MALA must not.
+    p = _gauss_mixture_1mode()
+    x = p.sample(4000, generator=g)
+    acc = []
+    for _ in range(200):
+        x, a = core.mala_step(x, p, 1.6, generator=g)
+        acc.append(a.float().mean().item())
+    assert abs(x.var(0).mean().item() / 0.5625 - 1) < 0.08
+    assert 0.05 < sum(acc) / len(acc) < 0.95
+
+
+def test_smoothed_mixture_matches_affine_transform(g):
+    p = core.GaussianMixture.random_2D(3, 0.5, seed=1.0)
+    q = p.smoothed(0.5, 2.0)
+    x = 0.5 * p.sample(20000, generator=g) + math.sqrt(2.0) * torch.randn(20000, 2, generator=g)
+    y = q.sample(20000, generator=g)
+    assert torch.allclose(x.mean(0), y.mean(0), atol=0.05)
+    assert torch.allclose(x.var(0), y.var(0), rtol=0.05)
+
+
+@pytest.mark.parametrize("method", ["sde", "ode_heun"])
+def test_reverse_ou_diffusion_recovers_data(g, method):
+    p = _gauss_mixture_1mode()
+    diff = core.OUDiffusion(p)
+    ts = torch.linspace(6.0, 0.0, 401).tolist()
+    x = diff.sample(torch.randn(4000, 2, generator=g), ts, method, generator=g)
+    assert abs(x.var(0).mean().item() / 0.5625 - 1) < 0.08

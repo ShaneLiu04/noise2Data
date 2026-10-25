@@ -22,9 +22,10 @@
 
 ## Lab 1（[实现](solutions/iap2026/lab1-odes-sdes/README.md)）
 
-- [x] `lab1` 包：Euler / Heun / EM、Brownian、OU、GBM、高斯混合解析 score、Langevin；12 个测试
+- [x] `lab1` 包：Euler / Heun / EM、Brownian、OU、GBM、高斯混合解析 score、Langevin、MALA、OU diffusion；16 个测试
 - [x] 官方 notebook 填空并执行（`lab_one_solution.ipynb`，中文问答）
-- [x] 120 个实验任务、10 张图：收敛阶、稳定域、Langevin 收敛、ULA 偏差、Kramers 亚稳态、score 成本
+- [x] 309 个实验任务、14 张图：收敛阶、稳定域、Langevin 收敛、ULA 偏差、Kramers 亚稳态、score 成本、MALA、退火 Langevin、微型 diffusion（SDE / ODE × 网格）
+- [x] 报告中的面试章节：推导速记、20 道问答、追问链、白板代码、静默 bug、开放问题
 - [x] [Lab 1 报告](reports/lab1/lab1_report.pdf)与[面试向综述](reports/survey/survey.pdf)（LaTeX，69 篇引用）
 
 ## 面试出口

@@ -4,21 +4,21 @@
 
 | 文件 | 内容 |
 | --- | --- |
-| [`lab1/core.py`](lab1/core.py) | `ODE`/`SDE`、Euler、Heun、Euler–Maruyama、Brownian、OU、GBM、高斯与高斯混合密度、Langevin SDE |
+| [`lab1/core.py`](lab1/core.py) | `ODE`/`SDE`、Euler、Heun、Euler–Maruyama、Brownian、OU、GBM、高斯与高斯混合密度、Langevin SDE、`mala_step`、`OUDiffusion`（精确 score 的微型 diffusion） |
 | [`lab1/metrics.py`](lab1/metrics.py) | RBF-MMD²、模式占比 TV、sliced W2 |
-| [`tests/test_lab1.py`](tests/test_lab1.py) | 12 个测试：闭式矩、收敛阶、score 解析式与 autograd 一致、σ=0 时 EM 退化为 Euler |
+| [`tests/test_lab1.py`](tests/test_lab1.py) | 16 个测试：闭式矩、收敛阶、score 解析式与 autograd 一致、σ=0 时 EM 退化为 Euler、MALA 无偏、反向 diffusion 恢复数据 |
 | [`lab_one_solution.ipynb`](lab_one_solution.ipynb) | 由 `build_notebook.py` 从 starter 生成并执行，填空代码与中文问答都在里面 |
-| `run_experiments.py` / `make_figures.py` | 120 个实验任务（8 进程，约 5 分钟）与 10 张图 |
+| `run_experiments.py` / `make_figures.py` | 309 个实验任务（8 进程，约 6.5 分钟）与 14 张图 |
 | [`artifacts/summary.json`](artifacts/summary.json) | 所有图背后的汇总数字，原始 JSON 在 `artifacts/raw/` |
-| [报告 PDF](../../../reports/lab1/lab1_report.pdf) | 14 页中文 LaTeX 报告，逐图讲解 |
+| [报告 PDF](../../../reports/lab1/lab1_report.pdf) | 24 页中文 LaTeX 报告：逐图讲解，另有一章面试材料（推导速记、20 道问答、追问链、白板代码、静默 bug） |
 
 ## 复现
 
 ```bash
-python -m pytest -q solutions/iap2026/lab1-odes-sdes/tests   # 12 passed
+python -m pytest -q solutions/iap2026/lab1-odes-sdes/tests   # 16 passed
 cd solutions/iap2026/lab1-odes-sdes
 python build_notebook.py        # 生成并执行 notebook
-python run_experiments.py       # 120 个任务 -> artifacts/raw/
+python run_experiments.py       # 309 个任务 -> artifacts/raw/（--only mala,annealed,reverse_diffusion 只跑扩展部分）
 python make_figures.py          # PNG -> artifacts/figures/，PDF -> reports/lab1/figures/
 ```
 
@@ -84,3 +84,31 @@ OU 方差 `e^{-2θt}Var[x0] + D(1-e^{-2θt})`，`D=σ²/(2θ)`。`D=0.25` 和 `D
 ![bug](artifacts/figures/fig10_noise_scaling_bug.png)
 
 把 `√h` 写成 `h` 不会报错，但终点方差会从 1 变成 `h`，步数越多样本越像确定性的。单元测试检查 `Var[W_1]≈1`，可以在一行之内抓到这个 bug。
+
+### 7. 三个追问：怎么修，和 diffusion 什么关系
+
+后两组实验把 5 个模态的权重改成 `(0.40, 0.25, 0.15, 0.12, 0.08)`，这样权重错误才看得出来。2000 个样本时，即使分布完全正确，权重 TV 也有约 0.017 的统计误差，这是下限。
+
+![mala](artifacts/figures/fig11_mala.png)
+
+**MALA 消除 ULA 的偏差。** 在 `h=1.6` 时，ULA 的模态内 RMS 是 1.254，MALA 是 0.754，真值 0.75。代价是接受率从 0.996 降到 0.50。
+
+![annealed](artifacts/figures/fig12_annealed.png)
+
+**退火 Langevin 恢复权重。** 普通 Langevin 的权重 TV 从 300 步到 10⁴ 步一直是 0.363，权重被初始化冻结了。10 级退火（τ 从 10 到 0.1）用 1000 步就降到 0.023。相邻噪声级必须重叠：`L=3`（相邻比 10）时 TV 为 0.116，`L=5`（相邻比 3.2）时为 0.023。(d) 里两组散点几乎看不出差别，只看散点图会漏掉权重错误。
+
+![reverse](artifacts/figures/fig13_reverse_diffusion.png)
+
+**微型 diffusion。** 把 Lab 1 的 OU 当作前向加噪过程，每个边际都是 GMM，score 精确已知，所以反向采样只剩离散化误差。
+
+| 结论 | 数字（MMD²） |
+| --- | --- |
+| 等步数时，反向 SDE 优于 PF-ODE 的 Euler | 8 步：0.343 对 0.703；64 步：0.0077 对 0.0237 |
+| 等 NFE 时，PF-ODE 的 Heun 最好 | NFE 32：Heun 0.0032，SDE 0.031，Euler 0.083 |
+| 三种积分器最终都恢复了权重 | TV 0.01–0.03；普通 Langevin 跑 10⁴ 步仍是 0.363 |
+
+![forward](artifacts/figures/fig14_forward_marginals.png)
+
+**时间网格。** 几何网格（在 `t→0` 处加密）在 Euler-ODE 上反而处处更差：32 步时 MMD² 0.136，均匀网格 0.083。(e) 给出了原因：样本落到哪个模态，是在后验熵变化最快的 `t∈[0.25, 2.4]` 区间内决定的。16 步的均匀网格在这个区间里有 6 步，几何网格只有 4 步。
+
+这里的 score 是精确的。真实网络的 score 有误差，SDE 的纠错作用会更明显，所以「ODE 更好」不能直接外推到训练好的模型上。

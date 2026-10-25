@@ -4,7 +4,7 @@
 \usepackage[margin=2.3cm]{geometry}
 \usepackage{amsmath,amssymb,amsthm,mathtools,bm}
 \usepackage{graphicx,float,caption,subcaption}
-\usepackage{booktabs,multirow,makecell,array,tabularx}
+\usepackage{booktabs,multirow,makecell,array,tabularx,longtable}
 \usepackage{enumitem}
 \usepackage{xcolor}
 \usepackage[most]{tcolorbox}
@@ -48,7 +48,7 @@
 \maketitle
 
 \begin{abstract}
-本文完成 MIT 6.S184（IAP 2026）Lab 1 的全部编程题与问答题，并在课程要求之外做了 7 组可复现的定量实验。实现方面，我们给出与官方 starter 接口一致的 Euler、Heun 与 Euler--Maruyama（EM）模拟器，以及 Brownian motion、Ornstein--Uhlenbeck（OU）过程和 overdamped Langevin dynamics 三类 SDE，并用 12 个单元测试把每个闭式结论变成可执行的断言。实验方面：(1) 布朗运动的经验方差与二次变差均与 $\sigma^2 t$ 吻合，误差在 $0.5\%$ 以内；(2) EM 的强收敛阶在乘性噪声（GBM）上为 $0.55$，在加性噪声（OU）上为 $1.04$，弱收敛阶约为 $1$，与 Kloeden--Platen 理论一致；(3) EM 在 OU 上的离散稳态方差严格服从 $D/(1-\theta h/2)$，$\theta h>2$ 时发散；(4) notebook 中 $D=4$ 一列在给定时长内并未达到稳态，实测方差 $7.03$，而闭式解给出 $7.04$；(5) Langevin 动力学的收敛曲线在重标时间 $\sigma^2 t$ 下重合，ULA 的离散化偏差与闭式 $s/\sqrt{1-h\sigma^2/4s^2}$ 吻合；(6) 双峰分布的跨峰逃逸时间随势垒指数增长，$\log\tau$ 对 $a^2$ 的斜率为 $0.47$，接近 Kramers 定律预测的 $0.5$，从定量上解释了「单条 Langevin 链难以采样多峰分布」，也说明了 diffusion / flow 模型为什么要用一条噪声退火的路径；(7) 工程上，解析 score 比 \texttt{vmap(jacrev)} 快 $2.6$--$3.8$ 倍，最大误差 $5\times10^{-4}$。每一节末尾总结了对应的面试要点。
+本文完成 MIT 6.S184（IAP 2026）Lab 1 的全部编程题与问答题，并在课程要求之外做了 10 组共 309 个可复现的定量实验任务。实现方面，我们给出与官方 starter 接口一致的 Euler、Heun 与 Euler--Maruyama（EM）模拟器，以及 Brownian motion、Ornstein--Uhlenbeck（OU）过程和 overdamped Langevin dynamics 三类 SDE，并用 16 个单元测试把每个闭式结论变成可执行的断言。实验方面：(1) 布朗运动的经验方差与二次变差均与 $\sigma^2 t$ 吻合，误差在 $0.5\%$ 以内；(2) EM 的强收敛阶在乘性噪声（GBM）上为 $0.55$，在加性噪声（OU）上为 $1.04$，弱收敛阶约为 $1$，与 Kloeden--Platen 理论一致；(3) EM 在 OU 上的离散稳态方差严格服从 $D/(1-\theta h/2)$，$\theta h>2$ 时发散；(4) notebook 中 $D=4$ 一列在给定时长内并未达到稳态，实测方差 $7.03$，而闭式解给出 $7.04$；(5) Langevin 动力学的收敛曲线在重标时间 $\sigma^2 t$ 下重合，ULA 的离散化偏差与闭式 $s/\sqrt{1-h\sigma^2/4s^2}$ 吻合；(6) 双峰分布的跨峰逃逸时间随势垒指数增长，$\log\tau$ 对 $a^2$ 的斜率为 $0.47$，接近 Kramers 定律预测的 $0.5$，从定量上解释了「单条 Langevin 链难以采样多峰分布」，也说明了 diffusion / flow 模型为什么要用一条噪声退火的路径；(7) 工程上，解析 score 比 \texttt{vmap(jacrev)} 快 $2.6$--$3.8$ 倍，最大误差 $5\times10^{-4}$；(8) Metropolis 校正（MALA）在 $h=1.6$ 时把 ULA 的模态内 RMS 从 $1.254$ 拉回 $0.754$（真值 $0.75$），代价是接受率降到 $0.50$；(9) 权重不等的 5 峰分布上，普通 Langevin 的权重 TV 在 $10^2$ 到 $10^4$ 步之间始终停在 $0.36$，10 级退火 Langevin 用 $1000$ 步降到 $0.023$，接近 2000 个样本的统计下限 $0.017$；(10) 把 Lab 1 的 OU 过程当作前向加噪过程，用精确 score 反向采样，就得到一个「微型 diffusion」：等步数时反向 SDE 优于 PF-ODE 的 Euler，等函数评估次数（NFE）时 PF-ODE 的 Heun 最好，NFE$=32$ 时 MMD$^2$ 为 $0.0032$，比反向 SDE 低一个数量级；时间网格应覆盖「模态被决定」的区间 $t\in[0.25,2.4]$，而不是一味加密 $t\to0$。每一节末尾总结了对应的面试要点；\cref{sec:interview} 把全部结论整理成面试用的推导速记、高频问答、追问链、白板代码与静默 bug 清单。
 \end{abstract}
 
 \tableofcontents
@@ -64,8 +64,9 @@ Flow matching 与 diffusion 模型的采样器本质上是在数值求解一个 
 
 \begin{enumerate}[leftmargin=*,itemsep=2pt]
   \item \textbf{完成全部作业}。6 个 \texttt{Fill me in!} 的实现与 8 个问答题的解答（\cref{sec:answers}），并给出可执行的 notebook \texttt{lab\_one\_solution.ipynb}：运行无报错，内嵌 5 张图，3.2 节的数值验证误差为 $2.4\times10^{-7}$。
-  \item \textbf{可验证的实现}。独立的 Python 包 \texttt{lab1}，含 12 个单元测试，覆盖 ODE 积分阶、零扩散时 EM 与 Euler 等价、布朗方差、OU 矩、score 正确性、Langevin 不变性以及 OU 与 Langevin 的等价（\cref{sec:impl}）。
-  \item \textbf{超出作业的定量实验}。7 组共 120 个任务，在 8 个 CPU 进程上并行，用时 292 秒。每个结论都与闭式理论对照，并给出 3 到 5 个随机种子的均值与标准差（\cref{sec:exp}）。
+  \item \textbf{可验证的实现}。独立的 Python 包 \texttt{lab1}，含 16 个单元测试，覆盖 ODE 积分阶、零扩散时 EM 与 Euler 等价、布朗方差、OU 矩、score 正确性、Langevin 不变性、OU 与 Langevin 的等价、MALA 的无偏性以及反向 OU diffusion 的正确性（\cref{sec:impl}）。
+  \item \textbf{超出作业的定量实验}。10 组共 309 个任务，在 8 个 CPU 进程上并行，总用时约 6.5 分钟。每个结论都与闭式理论对照，并给出 3 到 5 个随机种子的均值与标准差（\cref{sec:exp}）。其中后 3 组回答 Lab 1 自然引出的三个追问：ULA 的偏差能否消除、多峰的权重能否恢复、Lab 1 的 SDE 如何变成一个 diffusion 模型。
+  \item \textbf{面向面试的整理}。\cref{sec:interview} 给出 Lab 1 的两分钟讲法、6 条推导速记、20 道高频问答（每道附本文的实测数字）、3 条追问链、可默写的白板代码、静默 bug 清单和研究向的开放问题。
 \end{enumerate}
 
 全文的时间约定与课程一致：在生成模型的语境下，$t=0$ 对应噪声，$t=1$ 对应数据。Lab 1 中的 SDE 不涉及这一方向，时间区间按题目设定。
@@ -135,16 +136,17 @@ class LangevinSDE(SDE):
 \begin{enumerate}[leftmargin=*,itemsep=1pt]
   \item 模拟器接受独立的 \texttt{torch.Generator}，实验不依赖全局随机状态，多进程并行时每个任务都可以复现；
   \item \texttt{GaussianMixture} 增加了解析 score $\nabla\log p(x)=\sum_k r_k(x)\Sigma_k^{-1}(\mu_k-x)$，其中 $r_k$ 是后验责任（responsibility），用来和 starter 的 \texttt{vmap(jacrev(log\_density))} 对照（\cref{sec:cost}）；
-  \item 增加 \texttt{HeunSimulator}、\texttt{GeometricBrownianMotion}（有闭式解的乘性噪声 SDE）和 \texttt{OUProcess.moments}（闭式均值与方差），作为收敛阶实验的参照。
+  \item 增加 \texttt{HeunSimulator}、\texttt{GeometricBrownianMotion}（有闭式解的乘性噪声 SDE）和 \texttt{OUProcess.moments}（闭式均值与方差），作为收敛阶实验的参照；
+  \item 增加 \texttt{mala\_step}（Metropolis-adjusted Langevin）、\texttt{GaussianMixture.smoothed}（$aX+\sqrt v Z$ 的闭式分布）和 \texttt{OUDiffusion}（前向 OU 的每个边际都是 GMM，因此 score 精确已知），用于 \cref{sec:fixes} 的三组扩展实验。
 \end{enumerate}
 
 \subsection{单元测试}
 
-\Cref{tab:tests} 列出了 12 个测试。它们都检查闭式结论，而不是「看起来对」的图。
+\Cref{tab:tests} 列出了 16 个测试。它们都检查闭式结论，而不是「看起来对」的图。
 
 \begin{table}[H]
 \centering\small
-\caption{单元测试（\texttt{pytest -q tests}，12 个全部通过，约 7 秒）}\label{tab:tests}
+\caption{单元测试（\texttt{pytest -q tests}，16 个全部通过，约 10 秒）}\label{tab:tests}
 \begin{tabularx}{\linewidth}{lX}
 \toprule
 测试 & 断言 \\
@@ -161,6 +163,9 @@ class LangevinSDE(SDE):
 \texttt{langevin\_preserves\_target} & 从目标分布出发运行 Langevin，MMD$^2<0.01$，权重 TV $<0.05$ \\
 \texttt{seeded\_mixture\_sampling\_has\_right\_weights} & 权重 $1{:}3$ 的混合，抽样比例为 $0.75\pm0.02$ \\
 \texttt{gbm\_exact\_solution\_has\_lognormal\_mean} & $\E[X_1]=e^{\mu}$（对数正态均值） \\
+\texttt{mala\_removes\_ula\_bias\_at\_large\_step} & $h=1.6$ 时 ULA 会把方差放大 $3.46$ 倍；MALA 的方差误差 $<8\%$，接受率在 $(0.05,0.95)$ \\
+\texttt{smoothed\_mixture\_matches\_affine\_transform} & \texttt{smoothed(a,v)} 与 $aX+\sqrt vZ$ 的样本均值、方差一致 \\
+\texttt{reverse\_ou\_diffusion\_recovers\_data}（2 个） & 反向 SDE 与 PF-ODE（Heun）从 $\N(0,I)$ 恢复数据方差，误差 $<8\%$ \\
 \bottomrule
 \end{tabularx}
 \end{table}
@@ -339,6 +344,79 @@ OU 过程的解为 $X_t=e^{-\theta t}x_0+\sigma\int_0^te^{-\theta(t-s)}\dd W_s$�
 \end{takeaway}
 
 %---------------------------------------------------------------------
+\subsection{三个追问：消除偏差、恢复权重、从 Langevin 走到 diffusion}\label{sec:fixes}
+
+上面两节留下两个问题：ULA 有 $O(h)$ 偏差，单条 Langevin 链在多峰分布上会「冻结」模态权重。面试中，讲完这两点之后，通常会被追问「怎么修」以及「这和 diffusion 有什么关系」。本节用三组实验回答。为了让权重误差可见，后两组把 notebook 目标的 5 个模态权重改为 $(0.40,0.25,0.15,0.12,0.08)$，模态位置与协方差保持不变。2000 个样本下，即使分布完全正确，权重 TV 的期望也约为 $\frac12\sum_k\sqrt{2p_k(1-p_k)/(\pi n)}\approx0.017$，这是本节 TV 的统计下限。
+
+\paragraph{追问一：MALA 消除 ULA 偏差。}MALA 把 ULA 的一步当作提议 $y=x+\frac h2\nabla\log p(x)+\sqrt h z$，再以概率
+\begin{equation}\label{eq:mala}
+  \alpha(x,y)=\min\Bigl\{1,\ \frac{p(y)\,q(x\mid y)}{p(x)\,q(y\mid x)}\Bigr\},\qquad q(y\mid x)=\N\bigl(y;\,x+\tfrac h2\nabla\log p(x),\,hI\bigr)
+\end{equation}
+接受\cite{metropolis1953equation,hastings1970monte,roberts1996exponential}。Metropolis--Hastings 保证细致平衡，因此对任意 $h$，$p$ 都是精确的不变分布（\cref{app:mala}）。
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=0.92\linewidth]{\figdir/fig11_mala.pdf}
+  \caption{ULA 与 MALA（$\sigma=1$，从目标分布出发，物理时间 $40$，3 个种子）。(a) 模态内 RMS：ULA 随 $h$ 增大，MALA 在 $h\in[0.05,1.6]$ 内保持在 $0.735$--$0.754$；(b) MALA 的接受率随 $h$ 下降。}
+  \label{fig:mala}
+\end{figure}
+
+\Cref{fig:mala} 显示，在 ULA 偏差最大的 $h=1.6$ 处，ULA 的模态内 RMS 为 $1.254$，MALA 为 $0.754$（真值 $0.75$）。代价体现在 (b)：接受率从 $h=0.05$ 时的 $0.996$ 降到 $h=0.8$ 时的 $0.79$，$h=1.6$ 时只剩 $0.50$。被拒绝的步不移动，所以 MALA 是用混合速度换取无偏性。$h=1.6$ 时 ULA 的实测值 $1.254$ 低于单峰闭式 $1.395$，原因是 \cref{fig:ula} 中提到的最近模态截断：分布越宽，被划到相邻模态的尾部越多。高维情形下，Roberts 与 Rosenthal\cite{roberts1998optimal}证明 MALA 的最优步长按 $d^{-1/3}$ 缩放，对应接受率约 $0.574$；ULA 达到给定精度所需的步长缩放更差\cite{dalalyan2017theoretical,durmus2017nonasymptotic}。二维实验中这一渐近结论并不适用，图中画出 $0.574$ 只作为参照。
+
+\paragraph{追问二：退火 Langevin 恢复模态权重。}NCSN\cite{song2019generative,song2020improved}的做法是取一列噪声尺度 $\tau_1>\dots>\tau_L$，依次在平滑后的分布 $p_{\tau}=p*\N(0,\tau^2I)$ 上做 Langevin，每一级以上一级的样本作为初值。对 GMM，$p_\tau$ 仍是 GMM，协方差加上 $\tau^2I$，score 有闭式。我们取 $\tau$ 从 $10$ 到 $0.1$ 几何递减，第 $i$ 级步长为 $h_i=0.2(s^2+\tau_i^2)$，与该级分布的尺度成正比。普通 Langevin 用同样的规则，步长 $h=0.2s^2$，并使用相同的初始分布 $\N(0,20I)$ 和相同的 score 评估总次数。
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=0.9\linewidth]{\figdir/fig12_annealed.pdf}
+  \caption{权重不等的 5 峰 GMM 上，普通 Langevin 与退火 Langevin 的对比（3 个种子，2000 个样本）。(a) 权重 TV 与 score 评估总次数的关系；(b) 总步数固定为 2000 时，噪声级数 $L$ 的影响；(c) 各模态的样本占比；(d) 两种方法的最终样本。}
+  \label{fig:anneal}
+\end{figure}
+
+\Cref{fig:anneal} 给出三点结论。
+\begin{enumerate}[leftmargin=*,itemsep=1pt]
+  \item \textbf{预算无法弥补普通 Langevin 的权重误差。}步数从 $300$ 增加到 $10^4$，普通 Langevin 的 TV 始终为 $0.363$（3 位有效数字不变），说明权重已经被初始化冻结。退火版本在 $300$ 步时为 $0.035$，$1000$ 步时为 $0.023$，$10^4$ 步时为 $0.014$，已经落在统计下限附近。
+  \item \textbf{相邻噪声级必须重叠。}在 2000 步的预算下，只用 $\tau=10$ 一级时（$L=1$），样本来自过度平滑的分布，MMD$^2$ 为 $0.72$。$L=2,3$ 时 TV 约为 $0.115$；$L\ge5$ 时 TV 降到 $0.023$。$L=3$ 时相邻 $\tau$ 之比为 $10$，$L=5$ 时为 $3.2$。相邻比值太大，上一级的样本在下一级看来就不在典型集上，退火失效。这正是 Song 与 Ermon 给出噪声级设计准则的出发点\cite{song2020improved}。
+  \item \textbf{肉眼看不出权重错误。}(c) 中普通 Langevin 把最小的模态 4（真实权重 $0.08$）放大到 $0.226$，把最大的模态 0（$0.40$）缩小到 $0.219$；退火版本给出 $(0.391,0.237,0.151,0.132,0.088)$。但在 (d) 的散点图里，两组样本都覆盖了全部 5 个模态，几乎无法区分。评估生成模型时，「每个模态都有样本」不等于「权重正确」，必须使用有统计意义的度量。
+\end{enumerate}
+
+\paragraph{追问三：微型 diffusion。}把 Lab 1 的 OU 过程当作前向加噪过程：$\dd X_t=-\theta X_t\dd t+\sigma\dd W_t$，取 $\theta=1$、$\sigma=\sqrt2$（稳态 $D=1$），$X_0$ 服从上述带权 GMM。由 OU 的闭式解（\cref{app:ou}），$X_t\overset d=a_tX_0+\sqrt{1-a_t^2}\,Z$，$a_t=e^{-t}$，所以每个边际 $p_t$ 都是 GMM，score 精确已知。这与 DDPM/VP-SDE\cite{ho2020denoising,song2021score}的前向过程只差一个时间重参数化。反向时间的 SDE\cite{anderson1982reverse}与 probability-flow ODE\cite{song2021score}分别为
+\begin{align}
+  \text{reverse SDE:}\quad & \dd X=\bigl[\theta X+\sigma^2\nabla\log p_t(X)\bigr]\dd s+\sigma\,\dd\bar W_s, \label{eq:revsde}\\
+  \text{PF-ODE:}\quad & \dd X=\bigl[\theta X+\tfrac{\sigma^2}{2}\nabla\log p_t(X)\bigr]\dd s, \label{eq:pfode}
+\end{align}
+其中 $s=T-t$。两者有相同的边际分布（\cref{app:reverse}）。注意 score 前的系数：SDE 是 $\sigma^2$，ODE 是 $\sigma^2/2$，这与 Langevin 漂移里的 $\frac12$ 出自同一个 Fokker--Planck 恒等式。我们从 $\N(0,I)$ 出发（$T=6$ 时 $p_T$ 与 $\N(0,I)$ 的均值差约为 $0.02$），比较三种积分器（反向 SDE 用 EM，PF-ODE 用 Euler 或 Heun）和两种时间网格（$t$ 上均匀分布，或从 $T$ 几何递减到 $10^{-3}$ 再到 0）。由于 score 精确，误差只来自离散化。
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\linewidth]{\figdir/fig13_reverse_diffusion.pdf}
+  \caption{微型 diffusion：前向 OU，用精确 score 反向采样（3 个种子，2000 个样本）。上排横轴为 score 评估次数（NFE），实线为均匀网格，虚线为几何网格。(a) MMD$^2$；(b) 权重 TV；(c) 模态内 RMS。下排为 8 步均匀网格下三种积分器的样本。}
+  \label{fig:rev}
+\end{figure}
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\linewidth]{\figdir/fig14_forward_marginals.pdf}
+  \caption{前向 OU 的边际分布。(a)--(d) $p_t$ 在 $t=0,1,2,3.5$ 时的密度；(e) 给定 $x_t$ 时模态 $k$ 的后验熵 $\E\,H(k\mid x_t)$。阴影区间为后验熵从先验熵的 10\% 升到 90\% 的区间 $[0.25,2.4]$，下方刻度为 16 步的均匀网格与几何网格。}
+  \label{fig:fwd}
+\end{figure}
+
+\Cref{fig:rev,fig:fwd} 的结论：
+\begin{enumerate}[leftmargin=*,itemsep=1pt]
+  \item \textbf{diffusion 恢复了 Langevin 恢复不了的权重。}步数足够时，三种积分器的权重 TV 都降到 $0.01$--$0.03$，与统计下限一致；同一个目标上，普通 Langevin 跑 $10^4$ 步仍为 $0.363$。原因在于反向过程从单峰的 $\N(0,I)$ 出发，各模态的质量在 $t$ 较大、模态尚未分离时就按正确比例分配好了，之后不需要跨越势垒。
+  \item \textbf{等步数时，SDE 优于 Euler-ODE。}8 步均匀网格下，反向 SDE 的 MMD$^2$ 为 $0.343$，PF-ODE Euler 为 $0.703$；64 步时分别为 $0.0077$ 和 $0.0237$。SDE 多出的 $\frac{\sigma^2}{2}\nabla\log p_t$ 项与噪声项合起来，恰好是一步 Langevin 校正，会把偏离的样本拉回 $p_t$，抵消一部分积累误差\cite{karras2022elucidating,xu2023restart}。(d2) 中 Euler-ODE 的样本被压缩在模态之间，这是一阶方法在弯曲轨迹上「走直线」的典型表现。
+  \item \textbf{等 NFE 时，Heun-ODE 最好。}NFE$=32$ 时，Heun（16 步）的 MMD$^2$ 为 $0.0032$，反向 SDE（32 步）为 $0.031$，Euler-ODE（32 步）为 $0.083$。NFE$\ge64$ 时 Heun 已经达到 MMD 的噪声下限（约 $10^{-4}$）。这和 EDM\cite{karras2022elucidating}、DPM-Solver\cite{lu2022dpm}的经验一致：确定性高阶求解器在少步数区间最划算。要注意，本实验的 score 是精确的。真实模型中 score 有误差，SDE 的纠错作用会更重要\cite{karras2022elucidating}，因此「ODE 更好」不能直接搬到训练好的网络上。
+  \item \textbf{时间网格要覆盖模态被决定的区间。}直觉上，「在 $t\to0$ 处加密」总是好的，但这里几何网格在 Euler-ODE 上处处更差（32 步时 MMD$^2$ $0.136$ 对 $0.083$，TV $0.136$ 对 $0.070$）。\Cref{fig:fwd}(e) 给出解释：样本属于哪个模态，是在后验熵快速变化的 $t\in[0.25,2.4]$ 内决定的。16 步的均匀网格在这个区间内有 6 步，几何网格只有 4 步，其余大多集中在 $t<0.1$，而那里 $p_t$ 已经和数据几乎相同。几何网格的第一步跨度为 $6\to3.4$，即 $h=2.6$；$p_T\approx\N(0,I)$ 时，反向 SDE 的线性化递推为 $x\mapsto(1-h)x$，$h>2$ 正是 \cref{fig:stab} 中 EM 的不稳定区。对反向 SDE，几何网格在 MMD 上略好，在 TV 上更差，说明两个度量关注的误差不同。EDM 的 $\rho=7$ 网格\cite{karras2022elucidating}就是在两端之间折中，其最优参数依赖于数据尺度与噪声尺度之比。
+\end{enumerate}
+
+\begin{takeaway}[（三个追问）]
+\begin{itemize}[leftmargin=*,itemsep=0pt]
+  \item ULA 有偏，MALA 无偏，代价是拒绝。$h=1.6$ 时：ULA 的 RMS 为 $1.254$，MALA 为 $0.754$，接受率 $0.50$。
+  \item 多峰分布：普通 Langevin 的权重被初始化冻结，TV 停在 $0.363$；10 级退火用 $1000$ 步降到 $0.023$。相邻噪声级必须重叠。
+  \item Lab 1 的 OU 加上精确 score，就是一个 diffusion 模型。SDE 前的系数是 $\sigma^2$，ODE 是 $\sigma^2/2$。等 NFE 时 Heun-ODE 最好，等步数时 SDE 优于 Euler-ODE。网格要覆盖模态被决定的 $t$ 区间。
+\end{itemize}
+\end{takeaway}
+
+%---------------------------------------------------------------------
 \subsection{工程：score 的计算成本}\label{sec:cost}
 
 \begin{figure}[t]
@@ -349,6 +427,142 @@ OU 过程的解为 $X_t=e^{-\theta t}x_0+\sigma\int_0^te^{-\theta(t-s)}\dd W_s$�
 \end{figure}
 
 starter 用 \texttt{torch.func} 的 \texttt{vmap(jacrev(\dots))} 对任意 \texttt{log\_density} 求 score，通用但较慢。\Cref{fig:cost} 显示，在 batch 为 100、1000、10000 时，解析式分别快 $3.8$、$2.6$、$3.3$ 倍，最大绝对误差为 $10^{-4}$ 到 $5\times10^{-4}$（float32）。在长时间的 Langevin 实验中，score 调用次数达到 $10^4$ 到 $10^5$ 量级，所以全部扩展实验都使用解析 score，并由单元测试保证它与 autograd 一致。真实的生成模型中，score 或速度由网络直接输出，不需要再对网络求导。这正是 score matching\cite{hyvarinen2005estimation,vincent2011connection}与 flow matching 回归目标的价值所在：训练出的网络直接输出向量场，采样时只需前向计算。
+
+%=====================================================================
+\section{面试视角：把 Lab 1 讲成能力}\label{sec:interview}
+%=====================================================================
+
+本节把前文的实现与实验重组为面试材料。原则只有一条：每一个结论都要能当场推导，并附上本文量出来的数字。考察点大致分为三类。算法岗看推导和直觉：为什么是 $\sqrt h$，为什么有 $\frac12$，SDE 与 ODE 有什么区别。工程岗看正确性与排错：如何测试一个采样器，哪些 bug 不会报错。研究岗看你能否从现象中提出可检验的问题。
+
+\subsection{两分钟讲完 Lab 1}
+
+\begin{enumerate}[leftmargin=*,itemsep=1pt]
+  \item \textbf{问题}（15 秒）：diffusion 与 flow 的采样器都是在数值求解 SDE/ODE。在接入网络之前，要先确认积分器本身是正确的，并理解漂移和扩散系数如何决定分布。
+  \item \textbf{做法}（30 秒）：实现 Euler、Heun 和 EM，以及布朗运动、OU 与 Langevin 三个有闭式性质的 SDE。用 16 个测试把每个闭式结论变成断言，并在 309 个任务上与理论定量对照。
+  \item \textbf{三个数字}（45 秒）：EM 在乘性噪声上的强阶为 $0.55$，在加性噪声上为 $1.04$；OU 在 $\theta h=1.95$ 时离散方差为 $20.16$（理论 $20$），$\theta h=2.05$ 时发散；双峰之间的逃逸时间随 $a^2$ 指数增长，斜率 $0.47$，Kramers 理论为 $0.5$。
+  \item \textbf{连接到生成模型}（30 秒）：单条 Langevin 链在多峰分布上会冻结权重，加多少步都没用（TV 停在 $0.363$）。把 OU 当作前向过程，用 score 反向采样，同一个目标上 TV 降到 $0.02$。这就是 diffusion 要使用一条噪声路径的定量理由。
+\end{enumerate}
+
+\subsection{推导速记}
+
+下面 6 条推导都能在白板上 2--3 分钟内写完。
+
+\begin{enumerate}[leftmargin=*,itemsep=3pt]
+  \item \textbf{$\sqrt h$ 的来源}：$W_{t+h}-W_t\sim\N(0,h)$，所以一步噪声是 $\sqrt h z$。若误写为 $hz$，$N$ 步后的方差为 $N h^2=h\to0$，过程退化为确定性的（\cref{fig:bug}）。
+  \item \textbf{Langevin 中的 $\frac12$}：Fokker--Planck 方程为 $\partial_tp=-\nabla\cdot(up)+\frac{\sigma^2}2\Delta p$。代入 $u=\frac{\sigma^2}{2}\nabla\log p$，有 $up=\frac{\sigma^2}2\nabla p$，右侧两项相消。若漂移误写为 $\sigma^2\nabla\log p$，稳态变为 $p^2/Z$。
+  \item \textbf{OU 的离散方差}：$X'=(1-\theta h)X+\sigma\sqrt hz$，稳态满足 $V=(1-\theta h)^2V+\sigma^2h$，所以 $V=\frac{\sigma^2}{\theta(2-\theta h)}=\frac{D}{1-\theta h/2}$。稳定条件为 $|1-\theta h|<1$，即 $\theta h<2$。
+  \item \textbf{反向 SDE 与 PF-ODE}：前向 $\dd X=f\dd t+g\dd W$ 的 Fokker--Planck 方程可以改写为 $\partial_tp=-\nabla\cdot\bigl[(f-\frac{g^2}{2}\nabla\log p)p\bigr]$，于是 ODE $\dot x=f-\frac{g^2}2\nabla\log p_t$ 与前向 SDE 有相同的边际（PF-ODE）。在这个 ODE 上再叠加一个以 $p_t$ 为不变分布的 Langevin 项 $\frac{g^2}{2}\nabla\log p_t\,\dd s+g\,\dd\bar W$，反向时间时就得到 score 系数为 $g^2$ 的反向 SDE。
+  \item \textbf{MALA 为什么无偏}：Metropolis--Hastings 的接受率使 $p(x)q(y|x)\alpha(x,y)=p(y)q(x|y)\alpha(y,x)$，即细致平衡成立，所以 $p$ 是精确的不变分布，与 $h$ 无关。$h$ 只影响接受率和混合速度。
+  \item \textbf{Kramers}：重标时间后，动力学为 $\dd X=-\nabla U\dd\tau+\sqrt2\dd B$，其中 $U=-\log p$。逃逸率 $k\propto e^{-\Delta U}$。等权双峰 $\N(\pm a,1)$ 的势垒为 $\Delta U\approx a^2/2-\log2$，因此 $\log\tau$ 对 $a^2$ 的斜率为 $\frac12$。
+\end{enumerate}
+
+\subsection{高频问答}
+
+\Cref{tab:qa} 中每个回答的最后一句都是本文量出的证据。面试时先给结论，再给数字，最后说明适用范围。
+
+{\small
+\begin{longtable}{p{0.05\linewidth}p{0.3\linewidth}p{0.57\linewidth}}
+\caption{Lab 1 高频问答（A：算法；E：工程；R：研究）}\label{tab:qa}\\
+\toprule
+类 & 问题 & 回答要点与证据 \\
+\midrule
+\endfirsthead
+\toprule
+类 & 问题 & 回答要点与证据 \\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+A & EM 的噪声为什么乘 $\sqrt h$？ & Brownian 增量的方差为 $h$。乘 $h$ 时终点方差为 $h$：$h=10^{-3}$ 时 $\Var[X_1]=0.0010$，真值 1。 \\
+A & 强收敛和弱收敛有什么区别？哪个对生成模型重要？ & 强收敛看同一条噪声路径上的轨迹误差，弱收敛看分布误差。生成模型关心弱收敛。GBM 上强阶 $0.55$、弱阶 $0.90$。 \\
+A & 什么时候 EM 的强阶是 1？ & 加性噪声时，Milstein 修正项 $\frac12\sigma\sigma'$ 为零，EM 与 Milstein 一致。OU 上强阶 $1.04$。 \\
+A & OU 的稳态是什么？EM 离散后变成什么？ & 连续为 $\N(0,\sigma^2/2\theta)$，离散为 $D/(1-\theta h/2)$。$\theta h=1.95$ 时为 $20.16$，理论 $20$。 \\
+A & 为什么 OU 是 Langevin？ & 高斯 $\N(0,D)$ 的 score 为 $-x/D$，乘以 $\frac{\sigma^2}{2}$ 得 $-\theta x$。数值差 $2.4\times10^{-7}$。 \\
+A & Langevin 漂移里的 $\frac12$ 去掉会怎样？ & 稳态变为 $p^2/Z$：各模态变窄，权重向大模态集中。推导见上一小节第 2 条。 \\
+A & $\sigma$ 在 Langevin 里起什么作用？ & 只是时间尺度，令 $s=\sigma^2t$ 即可消去。按 $\sigma^2t$ 作图时 5 条曲线重合（\cref{fig:lconv}(b)）。 \\
+A & ULA 为什么有偏？如何修正？ & 离散一步不保持 $p$。高斯情形下 $V_h=s^2/(1-h\sigma^2/4s^2)$。用 MALA 修正：$h=1.6$ 时 RMS 从 $1.254$ 降到 $0.754$，接受率 $0.50$。 \\
+A & 反向 SDE 与 PF-ODE 的区别？ & 边际相同，score 前的系数分别为 $g^2$ 与 $g^2/2$。精确 score 下：等步数时 SDE 更好（8 步：$0.343$ 对 $0.703$），等 NFE 时 Heun-ODE 更好（NFE 32：$0.0032$）。 \\
+R & 为什么不直接用 Langevin 从学到的 score 采样？ & 多峰分布上的混合时间约为 $e^{\Delta U}$。$a=3$ 时 $\tau=269$；权重 TV 停在 $0.363$，10 级退火后为 $0.023$。 \\
+R & 退火的噪声级怎么选？ & 最大 $\tau$ 要盖住模态间距，相邻级的分布必须重叠。$L=3$（相邻比 10）时 TV 为 $0.116$，$L=5$（相邻比 3.2）时为 $0.023$。 \\
+R & 时间网格应该在哪里加密？ & 在 score 和后验变化最快的区间加密，不一定是 $t\to0$。这里模态在 $t\in[0.25,2.4]$ 内被决定，几何网格反而更差（Euler，32 步：MMD$^2$ $0.136$ 对 $0.083$）。 \\
+R & 样本覆盖了所有模态，能说明模型学对了吗？ & 不能。普通 Langevin 的样本覆盖全部 5 个模态，但最小模态的占比是 $0.226$，真实值为 $0.08$。需要权重 TV、MMD 一类的统计量。 \\
+E & 如何给一个采样器写单元测试？ & 用闭式结论作断言：常数场上 Euler 精确、$\sigma=0$ 时 EM 等于 Euler、布朗方差 $\sigma^2t$、OU 矩、从目标出发的 Langevin 保持分布。16 个测试 10 秒跑完。 \\
+E & 采样结果变差，如何定位问题出在网络还是采样器？ & 先换成有精确 score 的目标（GMM/OU）跑同一个采样器；再固定种子，看结果随步数的收敛阶；最后才看网络。本文的微型 diffusion 就是这样一个参照系。 \\
+E & 如何测量弱收敛阶？ & 用同一组 Brownian 增量做耦合，计算 $|\E[X_h-X_{\mathrm{ref}}]|$。不耦合时，Monte Carlo 误差 $\mathrm{std}/\sqrt n$ 会盖住 $O(h)$ 的偏差，曲线出现平台。 \\
+E & score 用 autograd 还是解析式？ & 有解析式时用解析式：快 $2.6$--$3.8$ 倍，误差 $5\times10^{-4}$。用测试保证两者一致。 \\
+E & 多进程实验如何保证可复现？ & 每个任务使用独立的 \texttt{torch.Generator} 和种子，并设 \texttt{torch.set\_num\_threads(1)}，避免线程超额订阅。309 个任务、8 进程，约 6.5 分钟。 \\
+E & 显式格式的步长上限怎么估？ & 线性化后看 $|1-\lambda h|<1$，其中 $\lambda$ 是漂移的 Jacobian 特征值。OU 为 $\theta h<2$，ULA 为 $h<4s^2/\sigma^2$。 \\
+R & 什么情况下 SDE 采样更有价值？ & score 有误差时。Langevin 项会把偏离 $p_t$ 的样本拉回，相当于在线纠错\cite{karras2022elucidating,xu2023restart}。本文 score 精确，所以等 NFE 时 ODE 占优，这个结论不能直接外推到训练好的网络。 \\
+\end{longtable}
+}
+
+\subsection{追问链}
+
+面试官通常沿一条线不断深入。下面三条链各有 4--5 层，每一层都对应本文的一个结论。
+
+\begin{description}[leftmargin=1em,itemsep=2pt,font=\normalfont\bfseries]
+  \item[链 1：数值方法。] EM 怎么写？$\to$ 为什么是 $\sqrt h$？$\to$ 强阶和弱阶分别是多少，什么时候强阶为 1？$\to$ 步长有没有上限（$\theta h<2$）？$\to$ 生成模型里的 Heun/DPM-Solver 为什么能少步数采样（弯曲轨迹上的二阶误差，\cref{fig:rev}）？
+  \item[链 2：从 Langevin 到 diffusion。] Langevin 为什么以 $p$ 为稳态？$\to$ $\frac12$ 去掉会怎样？$\to$ 有限步长为什么有偏，MALA 怎么修？$\to$ 多峰时为什么慢（Kramers）？$\to$ 退火和 diffusion 是怎样绕开这个问题的（\cref{fig:anneal,fig:rev}）？
+  \item[链 3：评测与排错。] 如何判断采样器收敛？$\to$ MMD 的带宽怎么选？$\to$ 为什么要单独看模态权重？$\to$ 统计下限是多少（$n=2000$ 时 TV 约 $0.017$）？$\to$ 怎么把采样器误差和网络误差分开（精确 score 参照系）？
+\end{description}
+
+\subsection{白板代码}
+
+以下 3 段代码都在 15 行以内，覆盖了 Lab 1 最常被要求手写的内容。
+
+\begin{lstlisting}
+def em_step(x, t, h, drift, diff, g):          # Euler-Maruyama
+    return x + h * drift(x, t) + math.sqrt(h) * diff(x, t) * torch.randn(x.shape, generator=g)
+
+def mala_step(x, logp, score, h, g):           # unbiased for any h
+    s = score(x)
+    y = x + 0.5 * h * s + math.sqrt(h) * torch.randn(x.shape, generator=g)
+    lq_xy = -((y - x - 0.5 * h * s) ** 2).sum(1) / (2 * h)
+    lq_yx = -((x - y - 0.5 * h * score(y)) ** 2).sum(1) / (2 * h)
+    log_a = logp(y) - logp(x) + lq_yx - lq_xy
+    acc = torch.rand(len(x), generator=g).log() < log_a
+    return torch.where(acc[:, None], y, x)
+
+def reverse_sample(x, ts, score, theta, sigma, ode, g):   # ts: T -> 0
+    for t, tn in zip(ts[:-1], ts[1:]):
+        h = t - tn
+        v = theta * x + (0.5 if ode else 1.0) * sigma**2 * score(x, t)
+        x = x + h * v + (0 if ode else sigma * math.sqrt(h) * torch.randn(x.shape, generator=g))
+    return x
+\end{lstlisting}
+
+\subsection{静默 bug 清单}
+
+下列错误都不会报错，只会让样本悄悄变差。\Cref{tab:bugs} 给出每种错误的症状、能抓住它的测试，以及本文测得的影响。
+
+\begin{table}[H]
+\centering\small
+\caption{采样器中的静默 bug}\label{tab:bugs}
+\begin{tabularx}{\linewidth}{p{0.22\linewidth}p{0.25\linewidth}X}
+\toprule
+错误 & 症状 & 检测方法与实测影响 \\
+\midrule
+噪声乘 $h$ 而非 $\sqrt h$ & 步数越多，样本越「确定」 & 断言 $\Var[W_1]\approx1$；实测 $\Var=h$ \\
+Langevin 漂移漏掉 $\frac12$ & 模态变窄，权重向大模态集中 & 从目标出发运行，检查 MMD 是否不变 \\
+反向 SDE 的 score 系数写成 $g^2/2$ & 实际在解一个错误的 SDE，样本偏离目标 & 用精确 score 的微型 diffusion，检查方差恢复 \\
+步长超过稳定域 & 方差爆炸或 NaN & 线性化估计 $|1-\lambda h|<1$；OU 在 $\theta h=2.05$ 时方差为 $6\times10^9$ \\
+ULA 步长过大 & 模态变胖 & 与 MALA 对照；$h=0.8$ 时 RMS $0.911$，真值 $0.75$ \\
+共用全局随机状态 & 多进程时结果不可复现，或各进程样本相同 & 每个任务使用独立的 \texttt{Generator} \\
+弱误差不做耦合 & 收敛曲线出现平台，阶数被低估 & 改用 $|\E[X_h-X_{\mathrm{ref}}]|$ \\
+只看散点图 & 权重错误被忽略 & 计算权重 TV；普通 Langevin 为 $0.363$，散点图却看起来正常 \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{研究向的开放问题}
+
+如果面试官问「你会接着做什么」，可以从以下问题中选一个，并说明怎样检验：
+\begin{enumerate}[leftmargin=*,itemsep=1pt]
+  \item \textbf{score 误差下 SDE 与 ODE 的取舍。}在精确 score 上加入可控误差 $\epsilon(x,t)$（例如按 $t$ 变化的偏置），测量等 NFE 时 SDE 和 ODE 的优劣在多大误差处反转。这可以量化 EDM 中「随机性能纠错」的说法\cite{karras2022elucidating}。
+  \item \textbf{数据相关的时间网格。}\Cref{fig:fwd}(e) 的后验熵曲线给出了「在哪里花步数」的信号。按 $|\dd H/\dd t|$ 分配步数，是否能在少步数时同时优于均匀网格和几何网格？
+  \item \textbf{高维下的退火设计。}维度 $d$ 增大时，相邻噪声级的重叠条件如何变化？Song 与 Ermon 的准则\cite{song2020improved}能否在 GMM 上得到定量验证？
+  \item \textbf{ULA、MALA 与维度。}在 $d=2$ 到 $d=1000$ 的高斯上测量 MALA 的最优接受率，看它是否趋于 $0.574$\cite{roberts1998optimal}；同时测量 ULA 在固定偏差下所需步长随 $d$ 的缩放。
+\end{enumerate}
 
 %=====================================================================
 \section{讨论：从 Lab 1 到生成模型}
@@ -365,9 +579,9 @@ starter 用 \texttt{torch.func} 的 \texttt{vmap(jacrev(\dots))} 对任意 \text
 %=====================================================================
 \begin{lstlisting}[language=bash]
 cd solutions/iap2026/lab1-odes-sdes
-python -m pytest -q tests          # 12 passed
+python -m pytest -q tests          # 16 passed
 python build_notebook.py           # build + execute lab_one_solution.ipynb
-python run_experiments.py          # 120 jobs, 8 processes, ~5 min
+python run_experiments.py          # 309 jobs, 8 processes, ~6.5 min
 python make_figures.py             # figures + artifacts/summary.json
 cd ../../../reports/lab1 && latexmk -xelatex lab1_report.tex
 \end{lstlisting}
@@ -384,6 +598,17 @@ cd ../../../reports/lab1 && latexmk -xelatex lab1_report.tex
 
 \subsection{Kramers 标度}\label{app:kramers}
 令 $\tau=\sigma^2t/2$，\cref{eq:langevin} 变为 $\dd X=-\nabla U\,\dd\tau+\sqrt2\,\dd B_\tau$，其中 $U=-\log p$，等效温度为 1。Kramers 公式给出 $k_\tau\approx\frac{\sqrt{U''(x_{\min})|U''(x_s)|}}{2\pi}e^{-\Delta U}$。对等权双峰 $\N(\pm a,1)$，$\Delta U=U(0)-U(-a)=\frac{a^2}2-\log2+\log(1+e^{-2a^2})$，所以 $\log(1/k)\approx\frac{a^2}{2}+\text{const}-\frac12\log(a^2-1)$。最后一项使拟合斜率略小于 $1/2$。
+
+\subsection{MALA 的细致平衡}\label{app:mala}
+记转移核 $K(x,\dd y)=q(y|x)\alpha(x,y)\dd y+r(x)\delta_x(\dd y)$，其中 $r(x)$ 是拒绝概率。对 $y\ne x$，
+$p(x)q(y|x)\alpha(x,y)=\min\{p(x)q(y|x),\,p(y)q(x|y)\}$，这个表达式关于 $x$ 与 $y$ 对称，所以 $p(x)K(x,\dd y)\dd x=p(y)K(y,\dd x)\dd y$。对 $y$ 积分，得到 $\int p(x)K(x,\cdot)\dd x=p$，即 $p$ 是不变分布。推导中没有用到 $h$ 的大小，因此偏差为零；$h$ 只进入 $\alpha$，决定接受率与混合速度。
+
+\subsection{反向 SDE 与 probability-flow ODE}\label{app:reverse}
+前向 $\dd X=f\,\dd t+g\,\dd W$ 的 Fokker--Planck 方程为 $\partial_tp_t=-\nabla\cdot(fp_t)+\frac{g^2}{2}\Delta p_t$。利用 $\Delta p_t=\nabla\cdot(p_t\nabla\log p_t)$，可以改写为
+\[
+  \partial_tp_t=-\nabla\cdot\Bigl[\bigl(f-\tfrac{g^2}{2}\nabla\log p_t\bigr)p_t\Bigr],
+\]
+这是速度场为 $v_t=f-\frac{g^2}2\nabla\log p_t$ 的连续性方程，所以 ODE $\dot x=v_t(x)$ 与前向 SDE 有相同的边际。令 $s=T-t$，反向 ODE 为 $\dd x/\dd s=-v_t$。在此基础上叠加一个以 $p_t$ 为不变分布的 Langevin 项 $\frac{g^2}2\nabla\log p_t\,\dd s+g\,\dd\bar W_s$，不改变边际，并得到 Anderson 的反向 SDE\cite{anderson1982reverse}：$\dd X=[-f+g^2\nabla\log p_t]\dd s+g\,\dd\bar W_s$。对 OU，$f=-\theta x$，由此得到 \cref{eq:revsde,eq:pfode}。更一般地，任取 $c\ge0$，$\dd X=[-f+\frac{1+c^2}{2}g^2\nabla\log p_t]\dd s+cg\,\dd\bar W_s$ 都有相同的边际；$c=0$ 对应 ODE，$c=1$ 对应反向 SDE\cite{karras2022elucidating,albergo2023stochastic}。
 
 \bibliographystyle{IEEEtran}
 \bibliography{../references}
