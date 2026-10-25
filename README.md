@@ -45,7 +45,7 @@
 
 ## Lab 2：Flow Matching 与 Score Matching
 
-[Lab 2 实现](solutions/iap2026/lab2-flow-score/README.md)包括 16 个测试、一份已执行的 notebook（修复了 starter 中一个不报错的噪声 bug）、63 个实验任务和 11 张图，另有一份 [26 页报告](reports/lab2/lab2_report.pdf)。参照系是 GMM 下精确的边际速度与 score，所以能把损失拆成「下界 + 真实误差」，把网络误差和采样器误差分开。
+[Lab 2 实现](solutions/iap2026/lab2-flow-score/README.md)包括 16 个测试、一份已执行的 notebook（修复了 starter 中一个不报错的噪声 bug）、99 个实验任务和 12 张图，另有一份 [27 页报告](reports/lab2/lab2_report.pdf)。参照系是 GMM 下精确的边际速度与 score，所以能把损失拆成「下界 + 真实误差」，把网络误差和采样器误差分开。
 
 ![loss](solutions/iap2026/lab2-flow-score/artifacts/figures/fig02_loss_decomposition.png)
 
@@ -60,18 +60,45 @@
 | CFM 的最优解记忆训练集，网络不一定 | 精确最优解 100% 记忆；网络 `N=16` 时 92.7%，`N=1024` 时与基线相同 |
 | 一轮 reflow 追上的是自己的多步 | 高斯源 1 步 SW2 2.69 → 0.150，该模型 128 步是 0.136；circles 源 128 步 0.191 → 0.222 |
 | 加宽只增加记忆 | N=64：宽 16 记忆 7.3%，宽 256 记忆 56.7%；同一组训练点上 sliced W2 不动 |
+| 超额记忆只由 N/宽度 决定 | 4 个 N × 3 个宽度 × 3 个种子：N/宽度 = 1/16 时 0.958，1 时 0.11–0.17，≥16 时 ≤0 |
 | 换算 score 不能用到数据端 | 全程换算 MMD² 0.0104，全程用 score 网络 0.0024 |
 
 ![coupling](solutions/iap2026/lab2-flow-score/artifacts/figures/fig07_coupling.png)
 
 ![memo](solutions/iap2026/lab2-flow-score/artifacts/figures/fig08_memorisation.png)
 
-## 三份 LaTeX 报告
+## Lab 3：CFG、DiT、VAE 与潜空间 Flow Matching
+
+[Lab 3 实现](solutions/iap2026/lab3-dit-vae/README.md)包括 17 个测试、端到端执行的 notebook、GMM 上的闭式 CFG 实验和 36 个 GPU 训练任务（22 个像素 DiT、6 个 VAE、8 个潜空间 DiT，一张 RTX 6000D），13 张图，另有一份 [32 页报告](reports/lab3/lab3_report.pdf)。图像指标用一个测试准确率 99.48% 的 MNIST 分类器：类别准确率、分类器特征上的 FD、类内多样性、最近训练样本距离比。
+
+![gmm](solutions/iap2026/lab3-dit-vae/artifacts/figures/fig01_gmm_cfg.png)
+
+| 结论 | 数字 |
+| --- | --- |
+| CFG 采到的不是 `p(x\|y)^w p(x)^{1−w}` | GMM 分量分离时倾斜分布就是 `p(x\|y)`（类内标准差比 1.00）；CFG 在 `w=3` 时 0.71，并把模态推离其他类 |
+| 以类内尺度为单位，CFG 的作用与分量方差无关 | `s` 从 0.05 到 1.2，`w=3` 的收缩比都在 0.70–0.71；推导见报告附录 |
+| guidance 的代价来自高噪声区间 | MNIST `w=3`：只在 `t<0.2` 用 guidance 时 FD 81.4（全程 86.2）；只在 `[0.2,0.5)` 用时 FD 7.97、准确率 0.992 |
+| MNIST 上 `w=1` 的 FD 最低，`w>1` 的 FD 几乎全部来自多样性收缩 | 主模型 FD 4.93（真实数据下限 3.44），`w=3` 时 86，多样性 1.02 → 0.78 |
+| EMA 是免费的大幅提升 | `w=1`：FD 18.5 → 4.93 |
+| 同 NFE 下 Heun 更好，1 步时失败 | NFE 64：82.7 对 89.2；Heun 1 步 FD 1210 |
+| 调制优于加性，零初始化在 6 层时测不出差别；没有位置编码就不能生成 | FD 10.3 / 10.2 / 18.9；无位置编码 1709 |
+| FD 随 GFLOPs 单调下降，参数量不是合适的规模变量 | 0.058 → 2.82 GFLOPs，FD 277 → 5.40；参数相同的三种 patch size FD 差 3 倍 |
+| 同一 `β` 下潜通道越少重建越好 | 共享标量后验方差，KL 价格随潜维数增长：128 通道 MSE 0.212，4 通道 0.033 |
+| 潜变量不标准化，潜空间 DiT 忽略标签 | FD 1037、准确率 0.099；逐通道标准化后 47.4；4 通道潜空间 7.8 |
+
+![sweep](solutions/iap2026/lab3-dit-vae/artifacts/figures/fig04_cfg_sweep.png)
+
+![scaling](solutions/iap2026/lab3-dit-vae/artifacts/figures/fig08_scaling.png)
+
+![ldm](solutions/iap2026/lab3-dit-vae/artifacts/figures/fig11_ldm.png)
+
+## 四份 LaTeX 报告
 
 | 报告 | 内容 |
 | --- | --- |
 | [Lab 1 报告](reports/lab1/lab1_report.pdf) | 中文，ctexart，24 页：实现、作业问答、14 张图逐图讲解、面试材料一章、附录推导 |
-| [Lab 2 报告](reports/lab2/lab2_report.pdf) | 中文，ctexart，26 页：实现、作业问答与 starter bug、11 张图逐图讲解、面试材料一章（问答、追问链、白板代码、静默 bug）、附录推导 |
+| [Lab 2 报告](reports/lab2/lab2_report.pdf) | 中文，ctexart，27 页：实现、作业问答与 starter bug、12 张图逐图讲解、面试材料一章（问答、追问链、白板代码、静默 bug）、附录推导 |
+| [Lab 3 报告](reports/lab3/lab3_report.pdf) | 中文，ctexart，32 页：实现与 15 个编程题、GMM 上 CFG 的闭式分析、像素 DiT / VAE / 潜空间 DiT 的系统实验、13 张图逐图讲解、面试材料一章、附录推导 |
 | [面试向知识综述](reports/survey/survey.pdf) | IEEE Transactions 双栏，9 页，77 篇引用：从 SDE、flow matching、score、CFG、潜空间、快速采样、离散生成、评测到工程排错，附高频问答和静默 bug 表 |
 
 源文件和编译方法见 [`reports/`](reports/README.md)。
@@ -104,7 +131,7 @@ OU 的稳态方差是 `σ²/(2θ)`。600×1000 的 RGB 图是 1,800,000 维，�
 
 ```bash
 python notes/check_notes.py
-python -m pytest -q experiments/checks solutions/iap2026/toy-suite/tests solutions/iap2026/lab1-odes-sdes/tests solutions/iap2026/lab2-flow-score/tests
+python -m pytest -q experiments/checks solutions/iap2026/toy-suite/tests solutions/iap2026/lab1-odes-sdes/tests solutions/iap2026/lab2-flow-score/tests solutions/iap2026/lab3-dit-vae/tests
 cd solutions/iap2026/toy-suite
 python run_experiments.py          # 约 20 分钟，8 进程
 python make_figures.py
@@ -120,6 +147,7 @@ Windows 上可以直接运行 `scripts/run-all-tests.ps1` 和 `scripts/check-rep
 | 实现、实验、图、原始数字 | [`solutions/iap2026/toy-suite/`](solutions/iap2026/toy-suite/README.md) |
 | Lab 1 实现与实验 | [`solutions/iap2026/lab1-odes-sdes/`](solutions/iap2026/lab1-odes-sdes/README.md) |
 | Lab 2 实现与实验 | [`solutions/iap2026/lab2-flow-score/`](solutions/iap2026/lab2-flow-score/README.md) |
+| Lab 3 实现与实验 | [`solutions/iap2026/lab3-dit-vae/`](solutions/iap2026/lab3-dit-vae/README.md) |
 | LaTeX 报告与综述 | [`reports/`](reports/README.md) |
 | 每讲的推导 | [`notes/`](notes/README.md)，L1 到 L5 |
 | 官方 starter | [`assignments/`](assignments/README.md) |

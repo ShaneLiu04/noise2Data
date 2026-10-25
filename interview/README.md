@@ -2,17 +2,17 @@
 
 | 文件 | 什么时候打开 |
 | --- | --- |
-| [PORTFOLIO.md](PORTFOLIO.md) | 讲自己的工作。十个故事（1–6 来自 toy suite，7–10 来自 Lab 2），每个有 20 秒结论、STAR、图和「不能推出」 |
+| [PORTFOLIO.md](PORTFOLIO.md) | 讲自己的工作。十二个故事（1–6 来自 toy suite，7–10 来自 Lab 2，11–12 来自 Lab 3），每个有 20 秒结论、STAR、图和「不能推出」 |
 | [CODING.md](CODING.md) | 对方说「写一下」。训练、积分器、SDE、CFG、离散、SW2 的白板版 |
 | [SYSTEM-DESIGN.md](SYSTEM-DESIGN.md) | 推理成本、步数、CFG 两倍、潜空间、蒸馏 |
 | [MOCK.md](MOCK.md) | 三套计时模拟：算法、系统、研究 |
 | [FORMULAS.md](FORMULAS.md) | 可手推的公式，每条有口算检查，部分有实测值 |
-| [QUESTION-BANK.md](QUESTION-BANK.md) | Q1–Q20，每题附一句常见错答；Q13 起引用实测 |
+| [QUESTION-BANK.md](QUESTION-BANK.md) | Q1–Q35，每题附一句常见错答；Q13 起引用实测，Q26–Q35 来自 Lab 3（GMM 闭式 CFG、MNIST DiT / VAE / 潜空间） |
 | [COURSE-QA.md](COURSE-QA.md) | 六讲各一句话、一个公式、一个实测数字 |
 | [ENGINEERING.md](ENGINEERING.md) | 形状、`√h`、`1/2`、CFG 两次前向、编码器停梯度 |
 | [PAPERS.md](PAPERS.md) | 论文的 30 秒讲法和最可能的追问 |
 
-故事 1–6 的数字来自 [toy suite](../solutions/iap2026/toy-suite/README.md)，故事 7–10 来自 [Lab 2](../solutions/iap2026/lab2-flow-score/README.md)。课程推导在 [notes/](../notes/README.md)。讲的时候要说清数字出自哪一组。
+故事 1–6 的数字来自 [toy suite](../solutions/iap2026/toy-suite/README.md)，故事 7–10 来自 [Lab 2](../solutions/iap2026/lab2-flow-score/README.md)，故事 11–12 来自 [Lab 3](../solutions/iap2026/lab3-dit-vae/README.md)。课程推导在 [notes/](../notes/README.md)。讲的时候要说清数字出自哪一组。
 
 ## 怎么练
 

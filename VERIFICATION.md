@@ -46,6 +46,22 @@
 | `python run_experiments.py --workers 7` | 39 个任务，1066 s，无失败；日志 `artifacts_run.log` |
 | `python make_figures.py` | 8 张图（PNG 和 PDF）以及 `artifacts/summary.json` |
 | 结果与理论对照 | 损失 − 下界与真实误差的相对差 ≤ 0.51%；精确场下 SDE 的 MMD² 都在 2000 样本噪声（1.1e-3）内；1 步 Euler 的 schedule 排序与 `u_0` 的闭式预测一致；OT 1 步 SW2 0.119 等于数据对数据的下限 0.119 |
-| `latexmk -xelatex` | `lab2_report.pdf` 26 页，无未定义的引用 |
+| `latexmk -xelatex` | `lab2_report.pdf` 27 页（含 N×宽度 一节），无未定义的引用 |
 | `python run_experiments.py --workers 7 --only reflow,width,blend` | 24 个任务，264 s，无失败；日志 `artifacts_run_iv.log` |
-| 结果与预期机制对照 | 高斯源一轮 reflow 后 1 步 SW2 0.150，与自身 128 步 0.148 一致，差于对真实数据做 OT 的 0.119；circles 源 128 步从 0.191 变到 0.222。N=64 时记忆比例随宽度从 0.073 升到 0.567，同一训练点上的 sliced W2 不随宽度变化。全程换算 score 的 MMD² 0.0104，全程用 score 网络 0.0024 |
+| 结果与预期机制对照（追问实验） | 高斯源一轮 reflow 后 1 步 SW2 0.150，与自身 128 步 0.148 一致，差于对真实数据做 OT 的 0.119；circles 源 128 步从 0.191 变到 0.222。N=64 时记忆比例随宽度从 0.073 升到 0.567，同一训练点上的 sliced W2 不随宽度变化。全程换算 score 的 MMD² 0.0104，全程用 score 网络 0.0024 |
+| `python run_experiments.py --workers 8 --only nwidth` | 36 个任务（N × 宽度 × 3 种子），约 6.5 分钟；日志 `artifacts_run_nwidth.log` |
+
+## Lab 3（2026-10-25 至 26，AutoDL 一张 RTX 6000D + 本地 CPU）
+
+| 检查 | 结果 |
+| --- | --- |
+| `python -m pytest -q solutions/iap2026/lab3-dit-vae/tests` | 17 个测试通过（CPU） |
+| `python gmm_experiments.py` / `--s-sweep` | 本地 CPU；精确 CFG 场与倾斜分布对照、guidance 区间、7 个分量方差，写入 `artifacts/raw/gmm.json` |
+| `python run_experiments.py --family main cond patch scale eta` | 22 个像素 DiT，GPU 上并行；`cond-adaln-s0` 与 `cond-adaln_zero-s0` 在评测时因共享显存 OOM，训练已完成，用 `LAB3_EVAL_ONLY=1` 从检查点重新评测成功；之后评测加入分批与 OOM 减半重试。日志 `pool_dit.log`、`pool_evalonly.log`、`logs/` |
+| `python run_experiments.py --family vae ldm` | 6 个 VAE、8 个潜空间 DiT，无失败；日志 `pool_vae_ldm.log` |
+| 评测器 | 分类器测试准确率 99.48%；5000 张真实测试图对训练集特征的 FD 为 3.44（该样本量下的下限）；1 步 Euler 的输出与 `(1−w)E[z]+wE[z\|y]` 的闭式预测一致（每类样本完全相同） |
+| `python make_figures.py` | 13 张图（PNG 和 PDF）以及 `artifacts/summary.json` |
+| `python build_notebook.py --steps-scale 0.001` | 本地 CPU 冒烟执行：83 个单元，38 个代码单元全部执行，无报错，内嵌 8 张图，约 7.6 分钟；日志 `nb_build.log` |
+| `latexmk -xelatex` | `lab3_report.pdf` 32 页，无未定义的引用；`survey.pdf` 重编为 9 页 |
+| `scripts/run-all-tests.ps1` / `check-repo.ps1` | 81 个测试通过；仓库结构检查通过；Markdown 相对链接 0 个失效 |
+| 未完成 | GPU 实例在最后一波（`mem` 族与 `posthoc.py`）运行中失去连接：`posthoc.json`、小训练集记忆结果、GPU 上完整执行的 notebook 没有取回。报告只引用日志中已有的三个 guidance 区间数字，并在局限中写明 |

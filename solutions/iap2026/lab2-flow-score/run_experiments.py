@@ -318,13 +318,13 @@ def run_reflow(job):
 
 
 def run_width(job):
-    """Same protocol as run_memo with N=64, sweeping MLP width. Capacity is the regulariser."""
+    """Same protocol as run_memo, sweeping MLP width (N=64 unless the job sets n_train). Capacity is the regulariser."""
     torch = _setup(job["seed"])
     from lab2 import core, metrics
 
     data = core.Checkerboard()
     g = torch.Generator().manual_seed(job["seed"])
-    N, w = 64, job["width"]
+    N, w = job.get("n_train", 64), job["width"]
     train_pts = data.sample(N, generator=torch.Generator().manual_seed(77 + job["seed"]))
     path = core.GaussianPath(core.FiniteSet(train_pts), core.LinearSchedule())
     ref = data.sample(3000, generator=torch.Generator().manual_seed(4242))
@@ -394,7 +394,7 @@ def run_blend(job):
 
 
 RUNNERS = {"fm_sm": run_fm_sm, "paths": run_paths, "coupling": run_coupling, "memo": run_memo,
-           "reflow": run_reflow, "width": run_width, "blend": run_blend}
+           "reflow": run_reflow, "width": run_width, "blend": run_blend, "nwidth": run_width}
 
 
 def jobs():
@@ -414,7 +414,12 @@ def jobs():
         out += [{"family": "width", "width": w, "seed": s, "steps": 8000,
                  "name": f"width_w{w}_seed{s}"} for s in SEEDS]
     out += [{"family": "blend", "seed": s, "steps": 4000, "name": f"blend_seed{s}"} for s in SEEDS]
-    weight = {"fm_sm": 5, "coupling": 4, "memo": 3, "paths": 2, "reflow": 6, "blend": 7, "width": 8}
+    # N x width grid: does memorisation depend on capacity relative to the training-set size?
+    for n in (16, 64, 256, 1024):
+        for w in (16, 64, 256):
+            out += [{"family": "nwidth", "n_train": n, "width": w, "seed": s, "steps": 8000,
+                     "name": f"nwidth_N{n}_w{w}_seed{s}"} for s in SEEDS]
+    weight = {"fm_sm": 5, "coupling": 4, "memo": 3, "paths": 2, "reflow": 6, "blend": 7, "width": 8, "nwidth": 9}
     return sorted(out, key=lambda j: (-weight[j["family"]], -j.get("width", 0)))
 
 

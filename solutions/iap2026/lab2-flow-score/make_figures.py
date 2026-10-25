@@ -605,8 +605,49 @@ def fig_blend():
     return {"blend": out}
 
 
+def fig_nwidth():
+    """N x width grid: memorisation as a function of capacity relative to the training-set size."""
+    plt = _plt()
+    by = defaultdict(list)
+    for r in load("nwidth"):
+        by[(r["job"]["n_train"], r["width"])].append(r)
+    if not by:
+        return {}
+    Ns = sorted({k[0] for k in by})
+    ws = sorted({k[1] for k in by})
+    fig, axes = plt.subplots(1, 3, figsize=(12.2, 3.5))
+    out = {}
+    for i, N in enumerate(Ns):
+        c = f"C{i}"
+        memo = [ms(r["net"]["memo"] for r in by[(N, w)]) for w in ws]
+        base = ms(r["baseline_memo"] for r in by[(N, ws[0])])[0]
+        axes[0].errorbar(ws, [a for a, _ in memo], yerr=[b for _, b in memo], fmt="o-", ms=4, capsize=2, color=c, label=f"N={N}")
+        axes[0].axhline(base, color=c, ls=":", lw=0.8)
+        excess = [(a - base) / (1 - base) for a, _ in memo]
+        axes[1].plot([N / w for w in ws], excess, "o-", ms=4, color=c, label=f"N={N}")
+        sw = [ms(r["net"]["sw2"] for r in by[(N, w)]) for w in ws]
+        axes[2].errorbar(ws, [a for a, _ in sw], yerr=[b for _, b in sw], fmt="o-", ms=4, capsize=2, color=c, label=f"N={N}")
+        out[str(N)] = {str(w): {"memo": memo[j][0], "memo_std": memo[j][1], "excess": excess[j], "sw2": sw[j][0]}
+                       for j, w in enumerate(ws)} | {"baseline": base}
+    axes[0].set(xscale="log", xlabel="hidden width", ylabel="fraction within 0.1 of a training point",
+                title="(a) memorisation vs width (dotted: fresh data)")
+    axes[0].legend(fontsize=6.5)
+    axes[1].set(xscale="log", xlabel="training points per unit of width  N / width",
+                ylabel="excess memorisation  (m - m0) / (1 - m0)", title="(b) does N / width collapse the curves?")
+    axes[1].legend(fontsize=6.5)
+    axes[2].set(xscale="log", yscale="log", xlabel="hidden width", ylabel="sliced W2 to the true checkerboard",
+                title="(c) distribution distance")
+    axes[2].legend(fontsize=6.5)
+    for ax in (axes[0], axes[2]):
+        ax.set_xticks(ws)
+        ax.set_xticklabels([str(w) for w in ws])
+        ax.minorticks_off()
+    save(fig, "fig12_nwidth")
+    return {"nwidth": out}
+
+
 FIGS = [fig_paths, fig_loss_decomp, fig_per_t, fig_score_fields, fig_sde, fig_schedules, fig_coupling, fig_memo,
-        fig_reflow, fig_width, fig_blend]
+        fig_reflow, fig_width, fig_blend, fig_nwidth]
 
 
 def _run(i):

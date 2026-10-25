@@ -8,9 +8,9 @@
 | [`lab2/metrics.py`](lab2/metrics.py) | RBF-MMD²（无偏，可为负）、sliced W2、模式占比 TV |
 | [`tests/test_lab2.py`](tests/test_lab2.py) | 16 个测试：schedule 导数、条件 score 与 autograd 一致、精确边际场生成数据、CFM 下界、`σ=0` 时 SDE 等于 ODE、乘积噪声峰度为 9 等 |
 | [`lab_two_solution.ipynb`](lab_two_solution.ipynb) | 由 `build_notebook.py` 从 starter 生成并执行：填空代码、starter bug 修复、中文问答、与精确 score 的数值对照；无报错，内嵌 11 张图 |
-| `run_experiments.py` / `make_figures.py` | 63 个实验任务（前 39 个约 18 分钟，后 24 个约 4 分钟）与 11 张图 |
+| `run_experiments.py` / `make_figures.py` | 99 个实验任务（前 39 个约 18 分钟，后 24 个约 4 分钟，N×宽度网格 36 个约 6.5 分钟）与 12 张图 |
 | [`artifacts/summary.json`](artifacts/summary.json) | 所有图背后的汇总数字，原始 JSON 在 `artifacts/raw/` |
-| [报告 PDF](../../../reports/lab2/lab2_report.pdf) | 26 页中文 LaTeX 报告：逐图讲解，另有一章面试材料（推导速记、问答、追问链、白板代码、静默 bug） |
+| [报告 PDF](../../../reports/lab2/lab2_report.pdf) | 27 页中文 LaTeX 报告：逐图讲解，另有一章面试材料（推导速记、问答、追问链、白板代码、静默 bug） |
 
 ## 复现
 
@@ -135,3 +135,13 @@ N=64，8000 步。记忆比例：宽 16 为 0.073，宽 256 为 0.567（精确�
 ![gate](artifacts/figures/fig11_score_gate.png)
 
 σ=2、300 步。全程换算 score 的 MMD² 是 0.0104，全程用 β² 加权的 score 网络是 0.0024，只在 t<0.25 换算是 0.0020。后两个的差在 2000 样本的噪声（约 0.001）里。σ_t=σβ_t 时，全程换算的代价降到 0.0055。
+
+### 11. 记忆由「训练集大小 / 宽度」决定
+
+![nwidth](artifacts/figures/fig12_nwidth.png)
+
+N ∈ {16, 64, 256, 1024} × 宽度 ∈ {16, 64, 256}，3 个种子，8000 步（36 个任务，8 核约 6.5 分钟）。超额记忆 = 网络的记忆比例减去新鲜样本的基线。按 N/宽度 作图后四条曲线重合：N/宽度 = 1/16 时 0.958，1/4 时 0.55–0.66，1 时 0.11–0.17，4 时 0.02–0.04，≥16 时 ≤0。sliced W2 只由 N 决定：N=16 约 1.08，N=1024 为 0.19–0.24，几乎不随宽度变化。
+
+```bash
+python run_experiments.py --workers 8 --only nwidth
+```

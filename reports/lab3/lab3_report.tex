@@ -1,0 +1,818 @@
+% !TEX program = xelatex
+\documentclass[11pt,a4paper,fontset=windows]{ctexart}
+
+\usepackage[margin=2.3cm]{geometry}
+\usepackage{amsmath,amssymb,amsthm,mathtools,bm}
+\usepackage{graphicx,float,caption,subcaption}
+\usepackage{booktabs,multirow,makecell,array,tabularx,longtable}
+\usepackage{enumitem}
+\usepackage{xcolor}
+\usepackage[most]{tcolorbox}
+\usepackage{listings}
+\usepackage{siunitx}
+\usepackage[colorlinks=true,linkcolor=blue!60!black,citecolor=green!40!black,urlcolor=blue!60!black]{hyperref}
+\usepackage[capitalise,nameinlink]{cleveref}
+\usepackage{cite}
+
+\crefname{figure}{图}{图}
+\crefname{table}{表}{表}
+\crefname{equation}{式}{式}
+\crefname{section}{第}{第}
+\crefformat{section}{第~#2#1#3~节}
+\crefname{appendix}{附录}{附录}
+
+\newtheorem{proposition}{命题}
+\theoremstyle{remark}
+\newtheorem*{remark}{注}
+
+\newtcolorbox{takeaway}[1][]{colback=blue!3,colframe=blue!45!black,boxrule=0.5pt,arc=1.5pt,
+  left=4pt,right=4pt,top=3pt,bottom=3pt,fonttitle=\bfseries\small,title={面试要点 #1}}
+
+\lstset{basicstyle=\ttfamily\small,keywordstyle=\color{blue!60!black},commentstyle=\color{green!40!black},
+  frame=single,framerule=0.3pt,rulecolor=\color{black!30},columns=fullflexible,breaklines=true,language=Python,
+  showstringspaces=false}
+
+\newcommand{\E}{\mathbb{E}}
+\newcommand{\N}{\mathcal{N}}
+\newcommand{\dd}{\mathrm{d}}
+\newcommand{\KL}{\mathrm{KL}}
+\newcommand{\nul}{\varnothing}
+\newcommand{\figdir}{figures}
+\emergencystretch=2em
+
+\title{\textbf{MIT 6.S184 Lab 3 实验报告}\\[4pt]
+\large 条件图像生成：Classifier-Free Guidance、Diffusion Transformer、VAE 与潜空间 Flow Matching}
+\author{ShaneLiu04\thanks{GitHub: \url{https://github.com/ShaneLiu04}。代码、原始指标与本报告源文件见仓库 \texttt{solutions/iap2026/lab3-dit-vae} 与 \texttt{reports/lab3}。}}
+\date{2026 年 10 月}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+本文完成 MIT 6.S184 Lab 3 的全部编程题（条件 flow matching 与 classifier-free guidance、Diffusion Transformer、VAE 与潜空间 flow matching），并围绕三个问题做了系统的定量实验：CFG 采样到的是什么分布；DiT 的哪些设计真正起作用；潜空间的尺度与容量如何决定生成质量。实现由 17 个单元测试与官方 notebook 的端到端执行验证；所有定量结论来自独立的实验脚本（36 个 GPU 训练任务）。主要发现有：
+(1) 在三分量 GMM 上精确比较 CFG ODE 与倾斜分布 $p(x|y)^wp(x)^{1-w}$：分量分离时后者就是 $p(x|y)$（类内标准差比 1.00），CFG 却把它压到 0.71（$w=3$）并推离其他类；以类内尺度为单位，这个作用与分量方差无关，我们给出了推导；guidance 只在高噪声阶段起作用。
+(2) 在 MNIST 上，以 starter 配置训练的像素 DiT 在 $w=1$ 时达到 FD 4.93（真实数据下限 3.44），$w>1$ 时 FD 几乎完全随类内多样性的收缩而上升；EMA 使 FD 降低 3.7 倍；同 NFE 下 Heun 优于 Euler，但 1 步时失败。
+(3) 条件注入、位置编码与规模的消融：调制（adaLN/adaLN-Zero）的 FD 约为加性条件的一半，零初始化在 6 层时测不出差别；去掉位置编码模型完全失败；8 个规模点上 FD 随 GFLOPs 单调下降，参数量相同的三种 patch size 相差 3 倍。
+(4) VAE 的 $\beta$ 扫描给出完整的率失真曲线与后验坍缩；由于后验方差是共享标量，KL 的「价格」随潜维数增长，同一 $\beta$ 下 4 通道潜变量的重建误差只有 128 通道的 $1/6$。
+(5) 潜空间 DiT：不标准化潜变量时模型忽略标签（FD 1037），逐通道标准化后降到 47；后验样本几乎不含信息；4 通道潜空间以 $1/4$ 的计算量达到 FD 7.8。
+最后，我们把这些结论整理为面向面试的推导速记、问答、追问链、白板代码与静默 bug 清单。
+\end{abstract}
+
+\tableofcontents
+\newpage
+
+%=====================================================================
+\section{引言}
+%=====================================================================
+
+前两个 Lab 在二维玩具分布上研究无条件生成。Lab 3 换到 MNIST：数据是 $1\times32\times32=1024$ 维的图像，目标是\emph{按类别}生成。这带来三个新问题，也是当前大规模图像、视频生成系统（Stable Diffusion 3\cite{esser2024scaling}、DiT\cite{peebles2023scalable}、MovieGen\cite{polyak2024movie}）的三块基石：
+\begin{enumerate}[leftmargin=*,itemsep=1pt]
+  \item \textbf{条件化与 guidance}：如何用一个网络同时学条件场 $u_t(x|y)$ 与无条件场 $u_t(x|\nul)$，并在推理时用 classifier-free guidance（CFG）\cite{ho2022classifier}调节「保真度—多样性」？
+  \item \textbf{架构}：MLP 无法处理图像。Diffusion Transformer（DiT）\cite{peebles2023scalable}把图像切成 patch token\cite{dosovitskiy2021image}，用 adaLN-Zero 注入时间与类别。
+  \item \textbf{潜空间}：先用 VAE\cite{kingma2014auto}把图像压到低分辨率潜变量，再在潜空间做 flow matching（latent diffusion\cite{rombach2022high}）。
+\end{enumerate}
+
+本文完成 Lab 3 的全部 15 个编程题，并在课程要求之外围绕上述三点做了系统的定量实验。与 Lab 1、Lab 2 的做法一样，我们尽量先找一个有闭式答案的参照系：在 GMM 上，CFG 场、条件场、无条件场与「倾斜分布」$p(x|y)^wp(x)^{1-w}$ 都可以精确计算，因此能回答一个面试中常被答错的问题——\emph{CFG 采样得到的是不是 $p(x|y)^wp(x)^{1-w}$？}答案是否定的（\cref{sec:gmm}）。在 MNIST 上，没有闭式参照，我们训练一个测试准确率 $99.48\%$ 的分类器作为度量工具，报告类别准确率、分类器特征空间中的 Fréchet 距离（FD）、类内多样性与最近训练样本距离，并标出真实测试图像的 FD 下限。
+
+时间约定与课程一致：$t=0$ 为噪声，$t=1$ 为数据；路径为 $x_t=tz+(1-t)\epsilon$（$\alpha_t=t$，$\beta_t=1-t$，即 CondOT / rectified flow\cite{lipman2023flow,liu2023flow}）。
+
+\paragraph{贡献。}
+\begin{itemize}[leftmargin=*,itemsep=1pt]
+  \item \textbf{实现与验证}：15 个编程题的实现、17 个单元测试（\cref{tab:tests}），以及端到端执行的 notebook；一个测试准确率 99.48\% 的分类器与四项指标（\cref{sec:metrics}）。
+  \item \textbf{CFG 的闭式分析}（\cref{sec:gmm}）：CFG ODE 与倾斜分布的精确比较、guidance 区间、分量方差扫描与普适性推导（\cref{app:universal}）。
+  \item \textbf{像素 DiT 的系统实验}（\cref{sec:main,sec:steps,sec:cond,sec:scale,sec:eta}）：主模型的 10 点 $w$ 扫描与步数/采样器扫描，条件注入 3 种方式 $\times$ 2 个种子加无位置编码，8 个规模点与 3 种 patch size，6 个 $\eta$。
+  \item \textbf{VAE 与潜空间}（\cref{sec:vae,sec:ldm}）：6 个 VAE 与 8 个潜空间 DiT，覆盖 $\beta$、潜通道数、潜变量标准化与后验采样。
+  \item \textbf{面试材料}（\cref{sec:interview}）：每条结论都附有推导或实测数字。
+\end{itemize}
+共 36 个 GPU 训练任务（22 个像素 DiT、6 个 VAE、8 个潜空间 DiT），全部原始指标在 \texttt{artifacts/raw/} 中。
+
+%=====================================================================
+\section{背景}
+%=====================================================================
+
+\subsection{条件 flow matching 与 CFG}\label{sec:bg-cfg}
+
+给定标签 $y$，把 $p_{\text{data}}(\cdot|y)$ 当作数据分布，条件 flow matching 的目标为
+\begin{equation}\label{eq:cfm}
+\mathcal L(\theta)=\E_{(z,y)\sim p_{\text{data}},\,t\sim\mathcal U[0,1),\,\epsilon\sim\N(0,I)}\bigl\|u^\theta_t(x_t|y)-(z-\epsilon)\bigr\|^2,\qquad x_t=tz+(1-t)\epsilon,
+\end{equation}
+其中 $z-\epsilon$ 就是条件速度 $u_t(x_t|z)=(z-x_t)/(1-t)$ 在插值点上的值；写成 $z-\epsilon$ 避免了 $t\to1$ 时除以 $1-t$。
+
+对 Gaussian 路径，边际速度与 score 之间是仿射关系 $u_t(x|y)=a_tx+b_t\nabla\log p_t(x|y)$（Lab 2）。由 Bayes 公式 $\nabla\log p_t(x|y)=\nabla\log p_t(x)+\nabla\log p_t(y|x)$，
+\begin{equation}
+u_t(x|y)=u_t(x)+b_t\nabla\log p_t(y|x).
+\end{equation}
+第二项是一个「带噪分类器」的梯度，这正是 classifier guidance\cite{dhariwal2021diffusion}。把它放大 $w$ 倍，再用 $b_t\nabla\log p_t(y|x)=u_t(x|y)-u_t(x)$ 消去分类器，得到 CFG\cite{ho2022classifier}：
+\begin{equation}\label{eq:cfg}
+\tilde u_t(x|y)=(1-w)\,u_t(x|\nul)+w\,u_t(x|y).
+\end{equation}
+训练时以概率 $\eta$ 把标签替换为空标签 $\nul$（这里 $\nul=10$），一个网络同时学到两个场。$w=1$ 是普通条件生成，$w=0$ 是无条件生成，$w>1$ 是外推。
+
+\paragraph{一个常见误解。}很多资料把 CFG 说成「从 $p_w(x|y)\propto p(x|y)^wp(x)^{1-w}=p(x)\,p(y|x)^w$ 采样」。这只在每个 $t$ 上的分数层面成立：$\nabla\log p_{t}(x|y)^wp_t(x)^{1-w}$ 确实对应 \cref{eq:cfg}；但 $\{p_{t}(x|y)^wp_t(x)^{1-w}\}_t$ 一般\emph{不是}同一个前向过程的边际族，所以沿 \cref{eq:cfg} 积分的 ODE 并不把噪声送到 $p_w(\cdot|y)$。Bradley 与 Nakkiran\cite{bradley2024classifier}从理论上指出了这一点；\cref{sec:gmm} 在 GMM 上把差别量化出来。
+
+\subsection{Diffusion Transformer}\label{sec:bg-dit}
+
+DiT\cite{peebles2023scalable}的结构是：
+\begin{enumerate}[leftmargin=*,itemsep=1pt]
+  \item \textbf{Patchify}：卷积核大小 = 步幅 = $p$，把 $c\times H\times W$ 图像映到 $n=(H/p)(W/p)$ 个 $d$ 维 token，加可学习位置编码。$p$ 决定序列长度，也就决定了注意力 $O(n^2d)$ 与 MLP $O(nd^2)$ 的计算量。
+  \item \textbf{条件向量}：$c=\mathrm{MLP}(\mathrm{Fourier}(t))+\mathrm{Emb}(y)$，其中 Fourier 特征为 $[\cos 2\pi w_it,\sin 2\pi w_it]$，$w_i\sim\N(0,1)$\cite{song2021score}。
+  \item \textbf{adaLN-Zero block}：LayerNorm\cite{ba2016layer} 不带仿射参数，由 $c$ 回归 6 个 $d$ 维向量 $(\beta_1,\gamma_1,\alpha_1,\beta_2,\gamma_2,\alpha_2)$：
+  \[
+  x\leftarrow x+\alpha_1\odot\mathrm{Attn}\bigl(\mathrm{LN}(x)(1+\gamma_1)+\beta_1\bigr),\qquad
+  x\leftarrow x+\alpha_2\odot\mathrm{MLP}\bigl(\mathrm{LN}(x)(1+\gamma_2)+\beta_2\bigr).
+  \]
+  回归层零初始化，所以 $\alpha=0$，每个 block 在初始化时是恒等映射。这与 FiLM\cite{perez2018film}同源，零初始化残差的思想见 \cite{goyal2017accurate,zhang2019fixup}。
+  \item \textbf{Depatchify}：LayerNorm、线性层到 $f p^2$ 维、重排回 $f\times H\times W$，再用 $3\times3$ 卷积到 $c$ 通道。我们把最后的卷积也零初始化，于是初始速度场恒为 0。
+\end{enumerate}
+
+\subsection{VAE 与潜空间生成}\label{sec:bg-vae}
+
+VAE\cite{kingma2014auto}的编码器给出 $q_\phi(z|x)=\N(\mu_\phi(x),\sigma_z^2I)$，解码器给出 $p_\theta(x|z)=\N(\mu_\theta(z),\sigma_x^2I)$（starter 中两个方差都是可学习的标量）。训练目标（课程讲义式 (85)）为
+\begin{equation}\label{eq:vae}
+\mathcal L_{\text{VAE}}=\E_{q_\phi(z|x)}\bigl[-\log p_\theta(x|z)\bigr]+\beta\,\KL\bigl(q_\phi(z|x)\,\|\,\N(0,I)\bigr),\quad
+\KL=\tfrac12\sum_i\bigl(\mu_i^2+\sigma_z^2-1-\log\sigma_z^2\bigr).
+\end{equation}
+$\beta=1$ 时是负 ELBO；$\beta>1$ 即 $\beta$-VAE\cite{higgins2017beta}。从率失真的角度\cite{alemi2018fixing}，KL 项是「率」（编码每张图用了多少 nats），重建项是「失真」，$\beta$ 选择曲线上的工作点。$\beta$ 过大会出现后验坍缩（posterior collapse\cite{bowman2016generating}）：大部分潜维度不再携带信息，用「活跃单元」比例\cite{burda2016importance}衡量。
+
+Latent diffusion\cite{rombach2022high,vahdat2021score}的配方是：训练好 VAE 后冻结它，把训练图像编码为均值 $\mu_\phi(x)$，在潜空间上用 \cref{eq:cfm} 训练 DiT，采样后用解码器一次性回到像素。starter 的 VAE 把 $1\times32\times32$ 编码到 $128\times4\times4$：元素反而更多（2048 对 1024），但空间分辨率降为 $1/8$，以 $p=1$ 的 DiT 计，token 数从像素 DiT（$p=4$）的 64 降到 16。
+
+\subsection{评价指标}\label{sec:metrics}
+
+MNIST 没有闭式参照，我们用一个在训练集上训练的小 CNN 分类器（5 层卷积，测试准确率 $99.48\%$）作为测量仪器。对每个设置生成 5000 张图（每类 500 张，固定噪声种子），报告：
+\begin{itemize}[leftmargin=*,itemsep=1pt]
+  \item \textbf{acc}：为类 $y$ 生成的样本被分类为 $y$ 的比例（条件保真度）。
+  \item \textbf{FD}：分类器 128 维倒数第二层特征的高斯拟合与训练集特征之间的 Fréchet 距离 $\|\mu_1-\mu_2\|^2+\mathrm{tr}(\Sigma_1+\Sigma_2-2(\Sigma_1^{1/2}\Sigma_2\Sigma_1^{1/2})^{1/2})$。这与 FID\cite{heusel2017gans}的公式相同，只是特征提取器换成 MNIST 分类器。5000 张真实测试图像的 FD 为 $3.44$，它是这个样本量下的统计下限。
+  \item \textbf{div}：同类样本间特征距离的均值，除以真实测试图像的同一量。$<1$ 表示样本比真实数据更单一。
+  \item \textbf{nn\_ratio}：生成图像到最近训练图像的像素距离中位数，除以测试图像到最近训练图像的中位数。明显 $<1$ 表示在复制训练集。
+\end{itemize}
+FD 同时惩罚保真度与多样性，acc 只看保真度，div 只看多样性；三者合起来才能刻画 CFG 的权衡\cite{kynkaanniemi2019improved}。
+
+%=====================================================================
+\section{实现}\label{sec:impl}
+%=====================================================================
+
+\subsection{代码结构}
+
+\begin{itemize}[leftmargin=*,itemsep=1pt]
+  \item \texttt{lab3/models.py}：\texttt{FourierEncoder}、\texttt{Patchifier}、\texttt{MHA}、\texttt{DiffusionTransformerLayer}（\texttt{cond} 可选 adaLN-Zero / adaLN / 加性）、\texttt{DiffusionTransformer}、\texttt{Depatchifier}、\texttt{DiffusionTransformerFlowModel}，以及 \texttt{ResidualBlock}、\texttt{AttnBlock}、\texttt{Encoder/DecoderBlock}、\texttt{Encoder}、\texttt{Decoder}、\texttt{VAE}。接口与 starter 一致，额外参数只用于消融，默认值等于 starter 的行为。
+  \item \texttt{lab3/flow.py}：标签丢弃、CFG 损失、带线性 warmup 与 EMA 的训练循环、CFG 场（两路前向拼成一个 batch）、Euler/Heun 采样器。
+  \item \texttt{lab3/evaluate.py}：分类器与 \cref{sec:metrics} 的指标；\texttt{lab3/data.py}：一次性把 MNIST 变换并缓存为张量。
+  \item \texttt{run\_experiments.py}（GPU 上的全部 MNIST 实验）、\texttt{gmm\_experiments.py}（CPU 上的 GMM 闭式实验）、\texttt{make\_figures.py}、\texttt{build\_notebook.py}。
+\end{itemize}
+
+\subsection{单元测试}
+
+17 个测试在 CPU 上约 8 秒跑完，覆盖每个可以写成断言的结论（\cref{tab:tests}）。
+
+\begin{table}[H]
+\centering\small
+\caption{单元测试}\label{tab:tests}
+\begin{tabularx}{\linewidth}{p{0.33\linewidth}X}
+\toprule
+测试 & 断言 \\
+\midrule
+Fourier 编码 & 输出等于 $[\cos 2\pi wt,\sin 2\pi wt]$；$t=0$ 时 cos 分量为 1、sin 为 0；$t$ 形状为 $b$ 或 $b\times1\times1\times1$ 时结果相同 \\
+patchify / depatchify & $p\in\{1,2,4,8\}$ 时 token 数为 $(32/p)^2$，depatchify 还原形状；token 按行优先排列 \\
+多头注意力 & 手写 $\mathrm{softmax}(QK^\top/\sqrt{d})V$ 与 PyTorch SDPA 一致；对 token 置换等变 \\
+adaLN-Zero & 初始化时 block 严格为恒等映射；随机初始化的 adaLN 不是 \\
+DiT & 输出形状正确；初始输出全为 0；不同标签给出不同输出；潜空间 $128\times4\times4$、$p=1$ 时形状正确 \\
+标签丢弃 & $\eta=0.35$ 时 20 万个标签中空标签比例误差 $<0.005$ \\
+CFG 场 & $w=1$ 等于条件前向；$w=0$ 等于空标签前向；一般 $w$ 等于 \cref{eq:cfg} \\
+CFG 损失 & 单点数据下，精确场 $(z_0-x)/(1-t)$ 的损失 $<10^{-8}$ \\
+Euler 采样 & 精确场把所有样本送到单点，误差 $<0.01$ \\
+VAE KL 与 NLL & $\mu=0,\sigma=1$ 时 KL 为 0；$\sigma=2$ 时每维 $\frac12(4-1-\log4)$；NLL 与 \texttt{torch.distributions} 一致 \\
+VAE 结构 & 残差块初始为恒等；潜变量形状 $128\times4\times4$；\texttt{compute\_loss} 等于 $\beta\KL+$NLL；可选 4 通道潜变量 \\
+Fréchet 距离 & 相同高斯为 0；一维时等于 $(m_1-m_2)^2+(s_1-s_2)^2$ \\
+GMM 条件生成 & 训练 1500 步后，$w=1$ 的条件样本 95\% 以上落在指定的分量 \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{已执行的 notebook}\label{sec:nb}
+
+\texttt{build\_notebook.py} 从 starter 复制 notebook，只替换 15 个「Fill me in」单元，训练超参数全部保留 starter 的设置（DiT：$p=4$、8 层、$d=256$、8 头、batch 256、2 万步；VAE：$[16,32,64,128]$、$\beta=10$、5000 步；潜空间 DiT：1 万步）。我们在两个结果单元之后各加了一段中文说明，并插入一个单元，把 starter 中逐张做 PIL 变换的 \texttt{MNISTSampler} 换成一次性缓存的张量：在共享 CPU 的 GPU 实例上，这把 notebook 中 DiT 的训练速度从约 0.55 步/秒提到约 2.7 步/秒。
+
+仓库中提交的 notebook 是本地 CPU 上的冒烟执行（\texttt{--steps-scale 0.001}，每个训练循环只跑 20 步）：83 个单元，38 个代码单元全部执行，无报错，内嵌 8 张图，用时约 7.6 分钟。它证明所有填空在 starter 的调用方式下能端到端跑通；样本质量没有意义。GPU 上以完整步数执行的版本随实例中断没有取回。本文所有定量结论都来自 \texttt{run\_experiments.py}，它调用经过单元测试的 \texttt{lab3} 包；notebook 的填空是同一套实现按 starter 的类接口写成的独立副本。
+
+\subsection{计算资源}
+
+所有 MNIST 实验在一张 RTX 6000D（85 GB 显存）上完成。为了让一张卡在小模型上保持满载，我们让 8--15 个训练任务作为独立进程同时运行。所以本文中的「每步耗时」是共享 GPU 下的数值，只能在同一批任务之间横向比较，不代表单任务的吞吐。GMM 实验与 Lab 2 的补充实验在本地 8 线程 CPU 上运行。
+
+%=====================================================================
+\section{作业解答}\label{sec:answers}
+%=====================================================================
+
+下面列出每道题的实现要点，以及我们认为值得在面试中说清楚的设计选择。
+
+\begin{description}[leftmargin=1em,itemsep=3pt,font=\normalfont\bfseries]
+  \item[Q2.2 \texttt{CFGTrainer}.] 采样 $(z,y)$，用 \texttt{torch.rand(b) < eta} 生成掩码并把标签换成 10；$t\sim\mathcal U[0,1-\varepsilon)$，$\varepsilon=10^{-3}$，避免 $u_t(x|z)$ 中 $1/\beta_t$ 除零；$x\sim p_t(\cdot|z)$；对条件速度做逐元素 MSE。注意 $t$ 的形状要与路径的 \texttt{rearrange\_scalar} 一致（$b$，而不是 $b\times1\times1\times1$）。
+  \item[Q2.3 \texttt{MLPConditionalVectorField}.] 把 $x$、$t$ 与 $\mathrm{Emb}(y)$ 拼接后送入 MLP。嵌入表长度是 \texttt{num\_classes+1}，最后一行留给空标签。
+  \item[Q3.1 \texttt{FourierEncoder}.] $f=2\pi t w$，输出 $[\cos f,\sin f]$。把 $t$ 先 reshape 成 $b\times1$，否则 starter 传入的 $b\times1\times1\times1$ 会广播到错误的维度——这是 Lecture 04 笔记里列出的易错点。
+  \item[Q3.2 \texttt{Patchifier}.] \texttt{Conv2d(c, d, kernel=p, stride=p)} 后接 \texttt{b d h w -> b (h w) d}。
+  \item[Q3.3 MHA 与 DiT.] $QKV$ 由一个线性层给出，按头拆分后计算 $\mathrm{softmax}(QK^\top/\sqrt{d_h})V$，再合并、输出投影。DiT block 按 \cref{sec:bg-dit} 的 adaLN-Zero 实现，前馈为 $[d,4d,d]$ 的 GELU MLP；位置编码为 $0.02\cdot\N(0,1)$ 初始化的可学习参数。
+  \item[Q3.4 \texttt{Depatchifier}.] LayerNorm、线性到 $fp^2$、\texttt{b (h w) (f p q) -> b f (h p) (w q)}、$3\times3$ 卷积到 $c$。最后一层零初始化。
+  \item[Q3.5 \texttt{DiffusionTransformerFlowModel}.] $c=\mathrm{MLP}(\mathrm{Fourier}(t))+\mathrm{Emb}_{11}(y)$，patchify $\to$ DiT $\to$ depatchify。
+  \item[Q4.1--4.6 VAE 组件.] 残差块：GroupNorm(1)\cite{wu2018group}、$3\times3$ 卷积、SiLU、零初始化的 $1\times1$ 卷积、残差。注意力块：把 $c\times h\times w$ 视为 $hw$ 个 $c$ 维 token，pre-LN 注意力与前馈（头维 16）。编码器块：两个残差块、注意力、stride-2 卷积下采样；解码器块对称，用最近邻上采样加卷积。
+  \item[Q4.7 \texttt{VAE.compute\_loss}.] 按 \cref{eq:vae}，两项都对维度求和、对 batch 平均。starter 的 \texttt{z\_logvar} 是标量，需要 \texttt{expand\_as} 到潜变量形状再求和，否则 KL 少乘了 2048 个维度。
+  \item[Q5.1 \texttt{LatentCFGTrainer}.] 在 \texttt{torch.no\_grad()} 下采样 MNIST 并取编码器均值（Lecture 04 的配方），其余与 Q2.2 相同。梯度若流进编码器，潜分布会在训练中移动，回归目标变成移动靶。
+\end{description}
+
+%=====================================================================
+\section{实验}\label{sec:exp}
+%=====================================================================
+
+实验按「先有闭式答案、再上真实数据」的顺序组织：\cref{sec:gmm} 在 GMM 上精确地回答 CFG 做了什么；\cref{sec:main,sec:steps,sec:cond,sec:scale,sec:eta,sec:posthoc} 在 MNIST 上研究像素空间的 DiT：guidance、采样器、条件注入、规模与 $\eta$；\cref{sec:vae} 研究 VAE 的率失真权衡；\cref{sec:ldm} 把二者组合成潜空间生成。除特别说明，每个 MNIST 数字都基于 5000 张样本（每类 500 张）与固定的噪声种子，所以不同设置之间的差异不来自采样噪声。
+
+%---------------------------------------------------------------------
+\subsection{GMM：CFG 采样的不是倾斜分布}\label{sec:gmm}
+%---------------------------------------------------------------------
+
+\paragraph{设置。}三个等权分量 $\N(\mu_k,s^2I)$，$\mu_k$ 均匀分布在半径 2 的圆上。取两种方差：$s=0.2$（与 starter 相同，分量完全分离）与 $s=0.8$（分量明显重叠）。对每个 $w\in\{0,0.5,1,1.5,2,3,5,8\}$，用三种方式为类 $y=0$ 生成 4000 个点：
+(i) 沿精确的 CFG 场（\cref{app:gmm}）用 400 步 Euler 积分；
+(ii) 在 $600\times600$ 网格上对倾斜分布 $p(x|y)^wp(x)^{1-w}$ 做精确抽样；
+(iii) 沿一个用 CFG 损失训练的 MLP（$\eta=0.25$，4000 步）积分。
+我们报告两个统计量：\emph{类内标准差比} $\sqrt{(\mathrm{Var}_\parallel+\mathrm{Var}_\perp)/2}/s$（1 表示与数据一样分散），以及沿 $\mu_0$ 方向的\emph{径向偏移} $\E[(x-\mu_0)\cdot\hat\mu_0]$（$>0$ 表示被推离其他分量）。
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{\figdir/fig01_gmm_cfg.pdf}
+\caption{GMM 上的 CFG。左上：$w=1$ 时学到的条件样本。中上：$s=0.2$、$w=3$ 与 $w=8$ 时，精确 CFG ODE 的终点（红）与倾斜分布 $p(x|y)^wp(x)^{1-w}$ 的精确样本（灰）。左下：$s=0.8$、$w=3$。中下：类内标准差比随 $w$ 变化，灰线为倾斜分布，红线为精确 CFG 场，蓝线为训练得到的网络。右：径向偏移。}
+\label{fig:gmm}
+\end{figure}
+
+\begin{table}[t]
+\centering\small
+\caption{GMM 上类 $y=0$ 的类内标准差比（$=1$ 表示与数据同样分散）与径向偏移。「倾斜」为 $p(x|y)^wp(x)^{1-w}$ 的精确样本。}\label{tab:gmm}
+\begin{tabular}{c ccc cc ccc cc}
+\toprule
+& \multicolumn{5}{c}{$s=0.2$（分离）} & \multicolumn{5}{c}{$s=0.8$（重叠）}\\
+\cmidrule(lr){2-6}\cmidrule(lr){7-11}
+& \multicolumn{3}{c}{标准差比} & \multicolumn{2}{c}{径向偏移} & \multicolumn{3}{c}{标准差比} & \multicolumn{2}{c}{径向偏移}\\
+\cmidrule(lr){2-4}\cmidrule(lr){5-6}\cmidrule(lr){7-9}\cmidrule(lr){10-11}
+$w$ & 倾斜 & CFG & 网络 & 倾斜 & CFG & 倾斜 & CFG & 网络 & 倾斜 & CFG \\
+\midrule
+1   & 1.00 & 1.00 & 0.98 & 0.00 & 0.00 & 0.99 & 1.00 & 1.03 & 0.00 & 0.01\\
+1.5 & 1.00 & 0.85 & 0.87 & 0.00 & 0.10 & 0.97 & 0.85 & 0.85 & 0.05 & 0.40\\
+2   & 0.99 & 0.78 & 0.87 & 0.00 & 0.17 & 0.94 & 0.78 & 0.77 & 0.06 & 0.67\\
+3   & 1.00 & 0.71 & 0.96 & 0.00 & 0.27 & 0.95 & 0.72 & 0.71 & 0.10 & 1.07\\
+5   & 1.02 & 0.65 & 1.71 & 0.00 & 0.41 & 0.94 & 0.66 & 0.77 & 0.12 & 1.65\\
+8   & 1.02 & 0.62 & 6.13 & 0.00 & 0.57 & 0.92 & 0.62 & 1.11 & 0.16 & 2.29\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{结果一：CFG 收缩每个模态，倾斜分布不收缩。}\Cref{fig:gmm} 与 \cref{tab:gmm} 给出了直接的反例。当 $s=0.2$ 时，各分量几乎不重叠：在 $\mu_0$ 附近 $p(x)\approx p(x|0)/3$，于是 $p(x|0)^wp(x)^{1-w}\propto p(x|0)$，倾斜分布\emph{就是}条件分布本身（标准差比恒为 1.00，偏移恒为 0）。精确 CFG 场却把类内标准差压到 $0.71$（$w=3$）与 $0.62$（$w=8$），并把整个模态向外推 $0.27$--$0.57$（约 1.3--2.8 个 $s$）。所以「CFG 等价于从 $p(x|y)^wp(x)^{1-w}$ 采样」是错的：两个分布在每个 $t$ 上的 score 相同，终点却不同（\cref{app:tilt}）。这与 Bradley 和 Nakkiran\cite{bradley2024classifier}的理论分析一致。
+
+\paragraph{结果二：收缩来自高噪声阶段的「分量竞争」。}在 $s=0.2$ 的设定下，CFG 之所以还有作用，是因为当 $t$ 较小时 $x_t$ 的方差 $v_t$ 接近 1，三个分量严重重叠，$u_t(x|\nul)$ 与 $u_t(x|0)$ 的差别很大；$t$ 接近 1 时后验 $\pi_k(x)$ 退化为 one-hot，二者重合，CFG 不再起作用。所以 CFG 的效果全部在采样的早期写入，而这时分量是否重叠由噪声决定，与 $s$ 关系不大。这也解释了一个初看奇怪的现象：两种 $s$ 下的收缩比几乎完全相同（$w=3$ 时 $0.712$ 与 $0.715$），不同的只是径向偏移的绝对量（重叠时其他分量离得更「近」，推力更大）。
+
+\paragraph{结果三：学到的场在大 $w$ 下失控。}网络在 $w\le3$ 时与精确场大致吻合，在 $s=0.2$、$w\ge5$ 时标准差比反而升到 $1.71$ 与 $6.13$：样本散开。CFG 场可以写成 $u_y+(w-1)(u_y-u_\nul)$，网络误差 $\delta$ 被放大为 $(2w-1)$ 量级；而在分量之间的空白区域，网络几乎没有训练数据，误差恰恰最大。这就是 guidance 过大时图像出现过饱和、伪影的二维版本，也是 Karras 等人\cite{karras2024guiding}提出用「坏版本的自己」代替无条件分支、以及 Sadat 等人\cite{sadat2025eliminating}对 guidance 更新做投影分解的动机之一。
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{\figdir/fig12_interval.pdf}
+\caption{只在 $t\in[\mathrm{lo},\mathrm{hi})$ 内施加 guidance $w$、其余时间用条件场（$w=1$）。左：类内标准差比；右：径向偏移。$t=0$ 为噪声。}
+\label{fig:interval}
+\end{figure}
+
+\paragraph{结果四：guidance 只需要在前半程施加。}既然 CFG 的作用集中在高噪声阶段，一个自然的推论是限制 guidance 的作用区间\cite{kynkaanniemi2024applying}。\Cref{fig:interval} 把 $[0,1)$ 切成若干区间分别施加 guidance：$[0,0.5)$ 与全程 $[0,1)$ 的结果几乎完全相同（$w=3$、$s=0.2$：标准差比 $0.70$ 对 $0.70$，偏移 $0.27$ 对 $0.27$）；$[0.5,1)$ 只留下很小的效果（$0.91$，$0.02$）；$[0.8,1)$ 完全无效（$0.99$，$0.00$）。进一步看，最早的 $[0,0.2)$ 主要决定\emph{往哪里推}（偏移 0.18，接近全部），$[0.2,0.5)$ 主要决定\emph{收缩}（在 $w=8$ 时甚至比全程更强：0.52 对 0.62，因为全程施加时样本已被早期推离到其他分量影响较小的地方）。对实际系统，这意味着两件事：(a) 后半程可以只跑条件分支，节省约一半的 guidance 计算；(b) 想保留多样性又要保真度时，可以避开最早的区间。\Cref{sec:posthoc} 在 MNIST 上验证这一点。
+
+\paragraph{结果五：以 $s$ 为单位，CFG 的作用是普适的。}结果二中的「两种 $s$ 收缩比相同」并非巧合。我们把分量标准差扫到 $s\in\{0.05,0.1,0.2,0.4,0.8,1.2,2.0\}$（\cref{fig:universal}）：$s\le1.2$ 时，七条收缩曲线几乎重合（$w=3$ 时 $0.698$--$0.712$，$w=8$ 时 $0.602$--$0.613$）；径向偏移与 $s$ 成正比，偏移$/s$ 在所有 $s$（包括 $2.0$）下都落在同一条曲线上（$w=3$ 时约 $1.3$，$w=8$ 时约 $2.8$）。倾斜分布恰好相反：它的形状强烈依赖 $s$（分离时为 1，重叠时降到 $0.77$）。这再次说明两者是不同的对象。
+
+机制可以用 \cref{app:universal} 的推导说清楚。由 GMM 的精确场，guidance 项为
+\[
+u_t(x|0)-u_t(x|\nul)=\frac{1-t}{v_t}\sum_k\pi_k(x)\,(\mu_0-\mu_k),
+\]
+它只在后验 $\pi_k(x)$ 尚未确定的高噪声窗口内不为 0；在这个窗口内 $v_t=t^2s^2+(1-t)^2\approx(1-t)^2$，与 $s$ 无关，所以以 $\sqrt{v_t}$ 为单位的偏差 $\delta=(x-t\mu_0)/\sqrt{v_t}$ 受到一个与 $s$ 无关的变换。窗口之后，条件场是线性的，精确地把 $\delta$ 按 $\sqrt{v_t}$ 缩放到终点的 $s$。因此终点分布 $=\mu_0+s\cdot(\text{一个只依赖 }w\text{ 的分布})$：收缩比与偏移$/s$ 都是 $w$ 的普适函数。$s=2$ 时 $t^2s^2$ 在窗口内不再可忽略，收缩曲线开始偏离，但偏移仍满足比例关系。
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{\figdir/fig13_gmm_universal.pdf}
+\caption{分量标准差 $s$ 从 0.05 到 2 的扫描（类 0，精确场，4000 个点）。左：CFG ODE 终点的类内标准差比；中：径向偏移除以 $s$；右：倾斜分布的类内标准差比（$s=2$ 时网格不够大，省略）。左、中两图的曲线几乎重合，右图则随 $s$ 显著变化。}
+\label{fig:universal}
+\end{figure}
+
+\begin{takeaway}[：CFG 到底在做什么]
+\begin{itemize}[leftmargin=*,itemsep=0pt]
+\item CFG 在每个 $t$ 上的 score 等于倾斜分布的 score，但 ODE 的终点\emph{不是}倾斜分布：它把每个类的质量推离其他类、并收缩类内方差。
+\item 作用集中在高噪声阶段（$t$ 小）；低噪声阶段条件场与无条件场几乎重合。
+\item 以类内尺度 $s$ 为单位，收缩比与偏移$/s$ 只依赖 $w$，因为 guidance 只在 $v_t$ 与 $s$ 无关的窗口内起作用。
+\item 大 $w$ 会把网络在低密度区域的误差放大约 $2w-1$ 倍。
+\end{itemize}
+\end{takeaway}
+
+%---------------------------------------------------------------------
+\subsection{主模型：训练动态与 guidance 扫描}\label{sec:main}
+%---------------------------------------------------------------------
+
+\paragraph{设置。}主模型使用 starter 的配置：$p=4$（64 个 token）、8 层、$d=256$、8 头，9.66M 参数，每次前向 0.85 GFLOPs；batch 256，2 万步，学习率 $4\times10^{-4}$，500 步 warmup，EMA 衰减 0.999，$\eta=0.35$。训练中在 1000、2500、5000、1 万、1.5 万、2 万步时用 EMA 权重生成 2000 张图（$w=3$，32 步 Euler）做快照评测；训练结束后做完整评测。
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{\figdir/fig02_training.pdf}
+\caption{主模型的训练。左上：训练损失（逐像素 MSE）；右上：快照的 FD（红，左轴）与类别准确率（蓝，右轴），虚线为真实测试图像的 FD 下限；下排：各快照的样本（$w=3$，每行一类）。}
+\label{fig:training}
+\end{figure}
+
+\paragraph{训练动态。}损失在前 500 步（warmup）从 2.0 降到 0.4，之后缓慢下降，2 万步时为 0.200（\cref{fig:training}）。与 Lab 2 一样，这个数值主要是 flow matching 目标与参数无关的下界（条件速度在给定 $x_t$ 下的方差），所以损失的绝对值不能说明样本质量。快照更有信息量：1000 步时样本是纹理噪声（准确率 0.11）；2500 步时数字可辨（准确率 0.90，FD 471）；5000 步时准确率已到 1.00，FD 109；之后 1.5 万步里 FD 只从 109 降到 91。在 $w=3$ 下，后期的改进被 guidance 掩盖了；完整评测（下文）显示，$w=1$ 的 FD 对模型质量敏感得多。
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{\figdir/fig03_cfg_grids.pdf}
+\caption{主模型在不同 $w$ 下的样本（50 步 Euler，同一组初始噪声）。每行一类；$w=0$ 时只用空标签，即无条件生成。}
+\label{fig:grids}
+\end{figure}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{\figdir/fig04_cfg_sweep.pdf}
+\caption{主模型的 guidance 扫描（5000 张，50 步 Euler）。从左到右：类别准确率；FD（虚线为测试图像下限 3.44，叉号与加号为不用 EMA 的原始权重）；类内多样性与最近训练样本距离比（均以真实数据为 1）；$w\ge1$ 时 FD 与类内多样性的关系。}
+\label{fig:wsweep}
+\end{figure}
+
+\begin{table}[t]
+\centering\small
+\caption{主模型的 guidance 扫描（EMA 权重，5000 张，50 步 Euler）。nn 为到最近训练图像的距离比（测试图像为 1）。}\label{tab:wsweep}
+\begin{tabular}{l rrrrrrrrrr}
+\toprule
+$w$ & 0 & 1 & 1.5 & 2 & 2.5 & 3 & 4 & 5 & 7 & 10\\
+\midrule
+acc & 0.099 & 0.966 & 0.998 & 0.999 & 1.000 & 1.000 & 1.000 & 1.000 & 1.000 & 1.000\\
+FD  & 43.5 & \textbf{4.93} & 21.5 & 45.9 & 67.9 & 86.2 & 116 & 140 & 179 & 227\\
+div & 1.92 & 1.02 & 0.89 & 0.83 & 0.80 & 0.78 & 0.75 & 0.73 & 0.70 & 0.68\\
+nn  & 1.12 & 0.78 & 0.70 & 0.68 & 0.67 & 0.70 & 0.71 & 0.66 & 0.65 & 0.74\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{结果一：保真度—多样性权衡。}\Cref{fig:grids,fig:wsweep} 与 \cref{tab:wsweep} 是 CFG 在图像上的完整图景。$w=1$ 时 FD 为 4.93，只比 5000 张真实测试图像的下限 3.44 高 1.5，准确率 0.966，类内多样性 1.02，与真实数据相当。$w$ 增大后，准确率在 $w=1.5$ 时就到 0.998，但类内多样性单调下降（$w=3$ 时 0.78，$w=10$ 时 0.68），FD 随之单调上升（$w=3$ 时 86，$w=10$ 时 227）。\Cref{fig:wsweep} 右图显示，$w\ge1$ 时 FD 几乎是多样性的单调函数：在这个数据集上，FD 的上升几乎完全来自类内方差的收缩，与 \cref{sec:gmm} 中 CFG「收缩每个模态」的机制一致。样本上看（\cref{fig:grids}），$w=1$ 的数字有粗细、倾斜和写法的变化，偶有类别错误；$w\ge3$ 时每类趋于同一种「标准写法」，笔画更粗、更居中。
+
+\paragraph{结果二：无条件生成与 $\eta$。}$w=0$ 的 FD 为 43.5，类别熵 0.997（十类几乎均匀），多样性 1.92（因为它是跨类别的混合，高于类内的真实值）。同一个网络的无条件分支比条件分支差约 9 倍，这是共享网络、只有 35\% 的样本训练空标签的结果（\cref{sec:eta}）。
+
+\paragraph{结果三：EMA 是免费的大幅提升。}不用 EMA 的原始权重在 $w=1$ 时 FD 为 18.5，是 EMA 权重（4.93）的 3.7 倍，准确率也更低（0.952 对 0.966）。$w=3$ 时两者接近（78 对 86），因为 guidance 的收缩掩盖了模型间的差异。EMA 相当于对最后几千步的权重做平均\cite{polyak1992acceleration}，抵消了 SGD 噪声；在扩散/flow 模型中它几乎是必需的\cite{ho2020denoising,karras2022elucidating}。面试中的一个推论是：\emph{用 $w=3$ 的样本比较两个模型或两个检查点，会低估它们的差距}；比较模型质量应当用 $w=1$（或多个 $w$）的指标。
+
+\paragraph{结果四：最近邻距离随 $w$ 下降，但不是复制。}最近训练样本距离比从 $w=0$ 的 1.12 降到 $w\ge1.5$ 的 0.65--0.70。这并不表示模型在复制训练集：MNIST 的 6 万张训练图覆盖了每类的典型写法，guidance 把样本推向类别的高密度区，自然离某张训练图更近。不过最近邻比本身无法区分「落在高密度区」与「复制」：两者都会让它变小。能给出上界的只有一点：若一半以上的样本是训练图的拷贝，中位数会接近 0，而实测值是 0.78。直接的检验要在小训练子集上训练、看最近邻对照图（Lab 2 的做法）。我们已经实现了这个实验（\texttt{mem} 族，$N\in\{100,300,1000,3000\}$），但 GPU 实例在汇总结果之前中断，因此这里不报告数字，留作开放问题（\cref{sec:limits}）。
+
+%---------------------------------------------------------------------
+\subsection{采样步数与采样器}\label{sec:steps}
+%---------------------------------------------------------------------
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{\figdir/fig05_steps.pdf}
+\caption{主模型在 $w=3$ 下的步数扫描。上排：FD 与类别准确率随网络评估次数（NFE，CFG 每步 2 次，Heun 每步再乘 2）变化；采样 5000 张的时间。下排：Euler 1、2、4、8、32 步的样本。}
+\label{fig:steps}
+\end{figure}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.45\linewidth]{\figdir/fig06_trajectory.pdf}
+\caption{$w=3$ 的 50 步 Euler 轨迹，$t=0,0.2,0.4,0.6,0.8,0.999$（每行一类）。}
+\label{fig:trajectory}
+\end{figure}
+
+\paragraph{结果。}\Cref{fig:steps} 在 $w=3$ 下比较 Euler（1--128 步）与 Heun（1--64 步），按 NFE 对齐：
+\begin{itemize}[leftmargin=*,itemsep=1pt]
+  \item Euler 1 步的 FD 为 477，但准确率 1.00。原因可以精确写出：$t=0$ 时 $x_0=\epsilon$ 与 $z$ 独立，所以 $u_0(x_0|y)=\E[z|y]-x_0$，1 步 Euler 的输出 $x_0+\tilde u_0=(1-w)\E[z]+w\E[z|y]$ 与初始噪声无关——同一类的所有样本完全相同，是外推后的「类均值图」（\cref{fig:steps} 下排第一张，每行 10 张一模一样）。这是 Lab 2「1 步 Euler 坍缩到均值」在条件情形下的版本。
+  \item Euler 的 FD 随步数单调下降：8 步 117，32 步 89，128 步 83。50 步（主表）为 86，离 128 步只差 3\%。
+  \item 在 NFE 相同时 Heun 更好：NFE$=32$ 时 Heun（8 步）为 87.5，Euler（16 步）为 99.0；NFE$=64$ 时为 82.7 对 89.2。Heun 16 步（NFE 64）已达到 Euler 128 步（NFE 256）的水平，节省 4 倍计算\cite{karras2022elucidating}。
+  \item Heun 1 步完全失败（FD 1210，准确率 0.71）：它在 $t\approx1$ 处用一次 Euler 预测点上的速度做校正，而该点离数据流形很远。二阶方法的优势要在步长足够小时才成立。
+\end{itemize}
+\Cref{fig:trajectory} 是采样轨迹：$t=0.2$ 时数字的轮廓已经出现，$t=0.4$ 时形状与最终结果基本一致，之后的步只是去噪和锐化。这与 \cref{sec:gmm} 的结论吻合：类别与整体形状在高噪声阶段决定，guidance 的作用也集中在这里。
+
+\Cref{sec:posthoc} 用 guidance 区间直接检验了这一点。
+
+%---------------------------------------------------------------------
+\subsection{条件注入：adaLN-Zero、adaLN 与加性}\label{sec:cond}
+%---------------------------------------------------------------------
+
+\paragraph{设置。}基线 DiT（$p=4$、6 层、$d=256$、8 头，1 万步，batch 256，学习率 $4\times10^{-4}$，$\eta=0.35$）分别使用三种条件注入方式，每种 2 个种子：(i) adaLN-Zero；(ii) adaLN，即同样的调制但回归层随机初始化（PyTorch 默认），门控 $\alpha$ 不再从 0 开始；(iii) 加性，把条件向量 $c$ 加到每个 block 的输入 token 上，LayerNorm 使用普通的可学习仿射参数，没有调制和门控。另有一个去掉位置编码的 adaLN-Zero 模型。
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{\figdir/fig07_conditioning.pdf}
+\caption{条件注入方式的消融（2 个种子）。左：训练损失（种子平均，滑动窗口）；中左：前 2000 步；中右与右：$w=1$（浅色）与 $w=3$（深色）的 FD 与类别准确率，误差棒为两个种子的标准差。无位置编码的模型 FD 约为 1700，超出纵轴范围。}
+\label{fig:cond}
+\end{figure}
+
+\begin{table}[t]
+\centering\small
+\caption{条件注入方式（两个种子分别列出）。}\label{tab:cond}
+\begin{tabular}{l r r r r r r}
+\toprule
+方式 & 参数量 & 末损失 & FD ($w=1$) & acc ($w=1$) & FD ($w=3$) & 无条件 FD\\
+\midrule
+adaLN-Zero & 7.30M & 0.2096 & 9.97 / 10.60 & 0.949 / 0.952 & 111 / 115 & 106 / 120\\
+adaLN（随机初始化） & 7.30M & 0.2098 & 9.64 / 10.78 & 0.952 / 0.955 & 104 / 106 & 97 / 107\\
+加性 & 4.94M & 0.2204 & 19.4 / 18.3 & 0.940 / 0.942 & 120 / 121 & 156 / 164\\
+\midrule
+adaLN-Zero，无位置编码 & 7.28M & 0.3815 & 1709 & 0.108 & 1641 & 1730\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{结果一：调制比加性重要，零初始化在 6 层时不重要。}加性条件的 FD（$w=1$）几乎是调制方式的两倍（18--19 对 10--11），末损失也更高（0.220 对 0.210），差距远大于种子间的波动（约 1）。需要说明的混杂因素是：加性方式没有 $6d$ 维的调制回归层，参数少了 32\%（4.94M 对 7.30M）；不过调制回归层只作用于一个 $d$ 维向量，两者每次前向的计算量几乎相同（0.635 对 0.640 GFLOPs）。DiT 原论文比较不同条件方式时也得到调制优于其他方式的结论\cite{peebles2023scalable}。adaLN-Zero 与随机初始化的 adaLN 之间则没有可分辨的差别：FD 分别为 $10.3\pm0.4$ 与 $10.2\pm0.8$，损失曲线（\cref{fig:cond} 左）几乎重合。原论文中零初始化的优势出现在更深、更大的模型和更长的训练中；在 6 层、1 万步、带 warmup 与梯度裁剪的设置下，随机初始化的门控并不会造成不稳定。面试时应当这样表述：零初始化是一种让深层网络「从恒等开始」的稳健设计\cite{goyal2017accurate,zhang2019fixup}，在小模型上未必能测出差别。
+
+\paragraph{结果二：去掉位置编码，模型完全失败。}无位置编码时 FD 约 1700、准确率 0.108（接近随机），末损失 0.38，几乎是基线的两倍。这是一个可以当场推导的结论：自注意力与逐 token 的 MLP 对 token 的排列是等变的（我们的单元测试检验了这一点），adaLN 的调制对所有 token 相同，所以去掉位置编码后，网络对 patch 的输出只取决于该 patch 自己的内容和其他 patch 的\emph{集合}，而不知道它在图像中的位置。$t=0$ 时所有 patch 都是独立同分布的噪声，网络无法决定「哪个位置该画笔画」，只能输出与位置无关的平均速度。唯一的位置信息来自 depatchify 后的 $3\times3$ 卷积，它只能提供相邻 patch 之间的局部关系，不足以组织整个数字。ViT 在分类任务上去掉位置编码只损失少量精度\cite{dosovitskiy2021image}，因为分类可以依赖局部纹理的集合；生成任务则必须知道绝对位置。
+
+\paragraph{结果三：MNIST 上 $w=1$ 的 FD 最低。}三种方式都在 $w=1$ 时 FD 最低（约 10），$w=3$ 时 FD 升到 100 以上，而准确率从 0.95 升到 1.00、类内多样性从 1.03 降到 0.74。原因与 \cref{sec:gmm} 相同：guidance 收缩了类内分布，而 FD 对协方差的变化很敏感。MNIST 的条件模型在 $w=1$ 时已经足够好，所以 guidance 只带来保真度、不带来分布上的收益。这与 ImageNet 上 FID 在 $w\approx1.5$ 附近最低\cite{ho2022classifier,peebles2023scalable}不矛盾：数据越复杂，$w=1$ 的条件模型越弱，guidance 的保真度收益就越能抵消多样性损失。
+
+%---------------------------------------------------------------------
+\subsection{patch size 与模型规模}\label{sec:scale}
+%---------------------------------------------------------------------
+
+\paragraph{设置。}在基线（$p=4$、6 层、$d=256$，1 万步）附近改变 patch size（$p\in\{2,4,8\}$，即 256、64、16 个 token）与宽度/深度（$(L,d)\in\{(2,128),(4,128),(4,192),(6,192),(6,256),(6,384),(8,384),(12,384)\}$），其余超参数相同。用 \texttt{torch.utils.flop\_counter} 统计单张图一次前向的 FLOPs。
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{\figdir/fig08_scaling.pdf}
+\caption{DiT 的规模与 patch size（1 万步）。从左到右：末损失、$w=1$ 的 FD、$w=3$ 的 FD 随每次前向 GFLOPs 变化（蓝：$p=4$；红：$p=2$；绿：$p=8$）；三种 patch size 的每步训练时间（共享 GPU）。}
+\label{fig:scaling}
+\end{figure}
+
+\begin{table}[t]
+\centering\small
+\caption{规模与 patch size（1 万步，$w=1$ 的指标）。}\label{tab:scale}
+\begin{tabular}{l r r r r r r}
+\toprule
+模型 & token & 参数量 & GFLOPs & 末损失 & FD & acc\\
+\midrule
+$p=4$，$L=2$，$d=128$ & 64 & 0.66M & 0.058 & 0.260 & 277 & 0.803\\
+$p=4$，$L=4$，$d=128$ & 64 & 1.25M & 0.113 & 0.231 & 50.5 & 0.897\\
+$p=4$，$L=4$，$d=192$ & 64 & 2.79M & 0.246 & 0.219 & 23.9 & 0.932\\
+$p=4$，$L=6$，$d=192$ & 64 & 4.12M & 0.366 & 0.214 & 14.5 & 0.940\\
+$p=4$，$L=6$，$d=256$ & 64 & 7.30M & 0.640 & 0.210 & 10.6 & 0.952\\
+$p=4$，$L=6$，$d=384$ & 64 & 16.4M & 1.42 & 0.206 & 7.69 & 0.955\\
+$p=4$，$L=8$，$d=384$ & 64 & 21.7M & 1.89 & 0.203 & 6.10 & 0.963\\
+$p=4$，$L=12$，$d=384$ & 64 & 32.3M & 2.82 & 0.202 & \textbf{5.40} & 0.971\\
+\midrule
+$p=8$，$L=6$，$d=256$ & 16 & 7.42M & 0.164 & 0.226 & 23.9 & 0.922\\
+$p=2$，$L=6$，$d=256$ & 256 & 7.31M & 2.83 & 0.203 & 7.72 & 0.968\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{结果一：FD 与损失都随 GFLOPs 单调改善。}\Cref{tab:scale} 中 $p=4$ 的 8 个模型，GFLOPs 增加 49 倍（0.058 到 2.82），$w=1$ 的 FD 从 277 单调降到 5.40，末损失从 0.260 单调降到 0.202。在双对数坐标下（\cref{fig:scaling}），FD 与 GFLOPs 大致呈直线，这是 DiT 原论文「Gflops 预测 FID」\cite{peebles2023scalable}在 MNIST 上的复现，也与语言模型的 scaling law\cite{kaplan2020scaling}同形。末损失虽然只降了 22\%，但它仍然与 FD 单调对应：在同一个数据集与路径下，下界不变，损失的差异就是模型误差的差异。
+
+\paragraph{结果二：patch size 改变的是计算量，不是参数量。}三种 patch size 的参数量几乎相同（7.3M--7.4M），但 GFLOPs 相差 17 倍。$p=8$（16 个 token，0.164 GFLOPs）的 FD 为 23.9，与 GFLOPs 相近的 $(4,192)$（0.246 GFLOPs，23.9）完全相同，落在 $p=4$ 的曲线上；参数量相同的 $p=4$ 基线（0.640 GFLOPs）为 10.6。这说明「参数量」不是合适的规模变量。$p=2$ 是例外：它的 GFLOPs（2.83）与 12 层 $d=384$ 的模型相同，FD 却是 7.72 对 5.40，落在曲线上方。对 $32\times32$ 的 MNIST，$2\times2$ 的 patch 已经比笔画还细，增加 token 带来的信息有限；同样的计算量用在更深、更宽的网络上更有效。代价也不对称：$p=2$ 的每步训练时间是 $p=4$ 的约 3.6 倍（1.12 对 0.31 秒，共享 GPU 下），比 12 层 $d=384$（0.91 秒）还慢，因为注意力的 $O(n^2)$ 项开始占主导，激活的显存也随 token 数线性增长。
+
+\paragraph{结果三：$w=3$ 的 FD 不能用来比较模型。}\Cref{fig:scaling} 第三幅图中，$w=3$ 的 FD 与 GFLOPs 的关系不单调：最小的 $(2,128)$ 模型 FD 为 87，反而低于基线（115）。原因是弱模型的条件场本身更「散」，guidance 收缩之后反而更接近真实的类内方差（它在 $w=1$ 时准确率只有 0.80）。这与 \cref{sec:main} 的结论一致：评价模型应在 $w=1$ 下进行，$w>1$ 的指标混合了模型质量与 guidance 强度。
+
+%---------------------------------------------------------------------
+\subsection{标签丢弃率 $\eta$}\label{sec:eta}
+%---------------------------------------------------------------------
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{\figdir/fig09_eta.pdf}
+\caption{标签丢弃率 $\eta\in\{0.05,0.1,0.2,0.35,0.5,0.8\}$（基线 DiT，1 万步；0.35 为两个种子的平均）。从左到右：FD 与准确率随 $w$ 变化；$w=1$ 的条件 FD 与空标签的无条件 FD；无条件样本的类别熵。}
+\label{fig:eta}
+\end{figure}
+
+\paragraph{结果：$\eta$ 在条件分支与无条件分支之间分配容量。}\Cref{fig:eta} 中，$w=1$ 的条件 FD 在 $\eta\le0.2$ 时最好（9.2--9.5），$\eta=0.35$ 时为 10.3（两个种子），$\eta=0.5$ 时 11.0，$\eta=0.8$ 时 16.0（准确率降到 0.894）；无条件 FD 则单调改善，从 $\eta=0.05$ 的 219 降到 $\eta=0.8$ 的 79。两者此消彼长，因为 $\eta$ 就是训练样本中分给无条件任务的比例。对 guidance 的影响在 $w=3$ 时最明显：$\eta=0.05$ 的 FD 为 161，$\eta=0.5$ 为 102。无条件分支越差，$u_y-u_\nul$ 中的误差越大，被 $(w-1)$ 放大后多样性损失越严重（\cref{sec:gmm} 结果三）。实践中常用的 $\eta=0.1$--$0.2$\cite{ho2022classifier,peebles2023scalable}在本实验中正好是 $w=1$ 最好、而 $w>1$ 时仍可用的折中；若主要在大 $w$ 下使用，可以适当提高 $\eta$。这修正了 toy suite 中「$\eta$ 只要大于 0 就不敏感」的结论：在二维玩具上无条件场很容易学，在图像上两个任务确实在争夺容量。
+
+%---------------------------------------------------------------------
+\subsection{MNIST 上的 guidance 区间}\label{sec:posthoc}
+%---------------------------------------------------------------------
+
+\paragraph{设置。}用主模型（EMA 权重，50 步 Euler，5000 张，与 \cref{tab:wsweep} 同一组初始噪声），只在 $t\in[t_{lo},t_{hi})$ 内使用 $w=3$ 的 CFG 速度，区间外用 $w=1$ 的条件速度（即 \cref{sec:gmm} 的 \texttt{IntervalCFG}）。区间外的步只需一次前向，所以区间越短，计算越省。
+
+\begin{table}[t]
+\centering\small
+\caption{MNIST 上的 guidance 区间（主模型，$w=3$ 只在区间内施加）。前两行取自 \cref{tab:wsweep}。}\label{tab:posthoc}
+\begin{tabular}{l r r r r}
+\toprule
+guidance 区间 & 带 guidance 的步数比例 & FD & acc & div\\
+\midrule
+无（$w=1$） & 0 & \textbf{4.93} & 0.966 & 1.02\\
+$[0,1)$（$w=3$） & 1 & 86.2 & 1.000 & 0.78\\
+\midrule
+$[0,0.2)$ & 0.2 & 81.4 & -- & 0.78\\
+$[0.2,0.5)$ & 0.3 & 7.97 & 0.992 & 0.94\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{结果：FD 的代价几乎全部来自高噪声区间。}\Cref{tab:posthoc} 中，只在前 20\% 的时间（$t<0.2$）施加 guidance，FD 就达到 81.4，是全程 guidance（86.2）的 94\%，多样性也同样收缩到 0.78。把同样强度的 guidance 放在 $[0.2,0.5)$，FD 只有 7.97（比 $w=1$ 高 3.0），多样性保持在 0.94，准确率却从 0.966 提到 0.992，已经拿到了全程 guidance 带来的准确率提升中的四分之三左右。这与 \cref{sec:gmm} 的闭式结论和 Kynkäänniemi 等人在 ImageNet 上的观察\cite{kynkaanniemi2024applying}一致：在 $t\approx0$ 附近，样本还没有确定属于哪个模态，guidance 把它们一起推到类别「中心」，造成类内方差的收缩；到中间区间，模态已经确定，guidance 只把样本往本类方向修正，对类内结构的影响小得多。实践意义有两点：(i) 中间区间的 guidance 是比全程 guidance 更好的保真度—多样性折中，而且只需 30\% 的步做两次前向；(ii) 这也解释了\cref{sec:steps} 中采样轨迹的现象——全局形状在 $t<0.4$ 时就已决定。
+
+由于实例中断，其余区间（如 $[0.5,1)$ 与不同 $w$）以及配套的最近邻对照图没有取回，$[0,0.2)$ 的准确率也没有记录在日志中，表中用「--」标出。
+
+%---------------------------------------------------------------------
+\subsection{VAE：率失真权衡与后验坍缩}\label{sec:vae}
+%---------------------------------------------------------------------
+
+\paragraph{设置。}starter 的 VAE（通道 $[16,32,64,128]$，潜变量 $128\times4\times4$，两个标量对数方差），batch 64，5000 步，学习率 $10^{-3}$。我们扫描 $\beta\in\{0.1,1,10,100\}$，并在 $\beta=10$ 下把潜通道数改为 4 与 16（空间分辨率仍为 $4\times4$）。指标：测试集 MSE（标准化像素空间）、每维 KL、活跃维度比例（$\mathrm{Var}_x\,\E_q[z_i]>0.01$ 的维度\cite{burda2016importance}）、编码器均值的标准差，以及重建图像与先验样本 $\mathrm{Dec}(z),z\sim\N(0,I)$ 的分类器指标（\cref{sec:metrics}）。
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{\figdir/fig10_vae.pdf}
+\caption{VAE 的 $\beta$ 扫描。上排从左到右：率失真曲线（横轴为每张图的 KL，即「率」，单位 nats；纵轴为测试 MSE），活跃维度比例、编码器均值的标准差与编码器对数方差，重建图像与先验样本的 FD，重建图像的类别准确率与先验样本的类别熵（归一化到 $[0,1]$，1 表示十类均匀）。下面三排：每个 $\beta$ 的测试图像与重建、潜空间线性插值、先验样本。}
+\label{fig:vae}
+\end{figure}
+
+\begin{table}[t]
+\centering\small
+\caption{VAE 的 $\beta$ 与潜通道扫描。率 = 每张图的 KL（nats）$=$ 每维 KL $\times$ 潜维数。FD 下限为 3.44。}\label{tab:vae}
+\begin{tabular}{l r r r r r r r r}
+\toprule
+& & & & & \multicolumn{2}{c}{重建} & \multicolumn{2}{c}{先验样本}\\
+\cmidrule(lr){6-7}\cmidrule(lr){8-9}
+设置 & 潜维数 & 测试 MSE & 率 & 活跃比例 & FD & acc & FD & 类别熵\\
+\midrule
+$\beta=0.1$ & 2048 & 0.005 & 1011 & 100\% & 28.4 & 0.993 & 3184 & 0.50\\
+$\beta=1$   & 2048 & 0.014 & 272  & 100\% & 31.3 & 0.992 & 2310 & 0.78\\
+$\beta=10$  & 2048 & 0.212 & 32   & 62\%  & 227  & 0.953 & 1051 & 0.95\\
+$\beta=100$ & 2048 & 0.684 & 0.01 & 0\%   & 2942 & 0.098 & 2885 & 0.00\\
+\midrule
+$\beta=10$，16 通道 & 256 & 0.057 & 38 & 96\% & 39.1 & 0.978 & 684 & 0.94\\
+$\beta=10$，4 通道  & 64  & 0.033 & 51 & 100\% & 31.6 & 0.987 & \textbf{577} & 0.94\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{结果一：$\beta$ 沿率失真曲线移动工作点。}\Cref{tab:vae} 的前四行构成一条典型的率失真曲线\cite{alemi2018fixing}：$\beta$ 每增大 10 倍，率大约下降一个数量级（1011、272、32、0.01 nats），失真单调上升。$\beta=0.1$ 与 $\beta=1$ 的重建几乎完美（acc $>0.99$，FD 约 30），但先验样本是一片黑底上的零星笔画（\cref{fig:vae} 最下排）：编码器把 2048 维都用满了，聚合后验 $q(z)=\E_xq(z|x)$ 只占据 $\N(0,I)$ 中很小的一块（编码器标准差 $\sigma_z=e^{-0.99/2}\approx0.61$，均值标准差 0.79），从先验抽到的 $z$ 几乎都落在解码器没见过的区域。$\beta=100$ 走到另一端：KL 被压到 $6\times10^{-6}$/维，活跃维度为 0，编码器均值标准差 $0.003$，即\emph{后验坍缩}\cite{bowman2016generating}。解码器不再依赖 $z$，只输出所有数字的平均图（重建 acc 0.098，接近随机的 0.1）。starter 选择的 $\beta=10$ 处在中间：重建保留类别（acc 0.953）但笔画模糊，先验样本已能看出数字（类别熵 0.95），FD 在四个 $\beta$ 中最低。
+
+\paragraph{结果二：编码器均值远小于单位尺度。}$\beta=10$ 时编码器均值的整体标准差只有 $0.18$。若直接在这样的潜变量上训练 flow matching，数据分布的尺度比噪声 $\N(0,I)$ 小 5 倍以上，路径 $x_t=tz+(1-t)\epsilon$ 在大部分时间里都由噪声主导，信噪比的分配与像素空间完全不同。这就是 Stable Diffusion 在潜变量上乘一个缩放因子（0.18215）\cite{rombach2022high}、以及后续工作重新设计噪声调度\cite{chen2023importance,hoogeboom2023simple}的原因。\Cref{sec:ldm} 的潜空间实验直接比较了「原始均值」与「逐通道标准化」两种做法。
+
+\paragraph{结果三：在相同 $\beta$ 下，潜通道越少重建越好——标量后验方差的代价。}\Cref{tab:vae} 下两行是一个反直觉的结果：把潜通道从 128 降到 4（潜维数从 2048 降到 64），$\beta=10$ 下的测试 MSE 从 $0.212$ 降到 $0.033$，重建 FD 从 227 降到 31.6，先验样本的 FD 也从 1051 降到 577。三个模型的率差不多（32--51 nats），区别在于率\emph{花在哪里}。starter 的编码器方差是一个标量 $\sigma_z^2$，所有维度共享。KL 中与方差有关的项是 $\frac{D}{2}(\sigma_z^2-1-\log\sigma_z^2)$，要让后验变「尖」以传递信息，必须在全部 $D$ 个维度上同时付出 $-\frac{D}{2}\log\sigma_z^2$ 的代价，包括那些没用的维度。$D=2048$ 时这个代价太高，优化的结果是 $\log\sigma_z^2=-0.03$（几乎不缩小方差），只靠均值携带信息，而均值又必须远小于噪声尺度，于是 38\% 的维度直接关闭；$D=64$ 时代价降低 32 倍，模型选择了 $\log\sigma_z^2=-1.59$，所有维度都活跃。换句话说，「把 KL 对维度求和」与「方差是标量」这两个设计放在一起，使 $\beta$ 的实际含义依赖于潜维数。工程上的启示是：比较不同潜维数的 VAE 时，要么使用逐维的方差，要么按维数归一化 $\beta$；后者也是 Stable Diffusion 系列 VAE 使用很小 KL 权重（约 $10^{-6}$）的原因之一\cite{rombach2022high}。
+
+\paragraph{插值。}\Cref{fig:vae} 中排是两张测试图像编码均值的线性插值。$\beta\le1$ 时插值的中间帧是两张图的「叠影」，说明潜空间近似像素空间的线性重参数化；$\beta=10$ 时中间帧更像真实的过渡笔画，代价是端点模糊；$\beta=100$ 时所有帧相同。
+
+\begin{takeaway}[：VAE]
+\begin{itemize}[leftmargin=*,itemsep=0pt]
+\item $\beta$ 选的是率失真曲线上的点：小 $\beta$ 重建好、先验样本差（聚合后验与先验不匹配），大 $\beta$ 坍缩。
+\item 用活跃维度比例、编码器均值标准差诊断坍缩，比只看损失可靠。
+\item 共享标量方差时，KL 的「价格」与潜维数成正比，所以同一个 $\beta$ 在不同潜维数下不可比。
+\item 潜变量尺度（这里 0.18）决定了 latent flow 的信噪比，需要标准化或调整噪声调度。
+\end{itemize}
+\end{takeaway}
+
+%---------------------------------------------------------------------
+\subsection{潜空间 DiT：尺度决定成败}\label{sec:ldm}
+%---------------------------------------------------------------------
+
+\paragraph{设置。}冻结 \cref{sec:vae} 的六个 VAE，把 6 万张训练图编码为均值，在潜空间上训练 DiT（$p=1$、8 层、$d=256$，1 万步，batch 256，$\eta=0.35$），采样后用解码器回到像素再计算分类器指标。对 $\beta=10$ 的 VAE 比较三种数据：\emph{原始均值}（starter / Lecture 04 的做法）、\emph{逐通道标准化的均值} $(\mu-\bar\mu_c)/\sigma_c$、\emph{后验样本} $\mu+\sigma_z\epsilon$（按均值的统计量标准化）。其余 VAE 都用标准化的均值。
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{\figdir/fig11_ldm.pdf}
+\caption{潜空间 DiT。上排：解码后的 FD 与类别准确率随 $w$ 变化；各设置在 $w$ 上的最优 FD（条形，括号内为对应的 $w$）与 VAE 对测试图像的重建 FD（竖线）；像素 DiT（主模型）与潜空间 DiT 的每次前向 GFLOPs 与采样 5000 张的时间（含解码）。下排：四个设置在 $w=3$ 时的样本。}
+\label{fig:ldm}
+\end{figure}
+
+\begin{table}[t]
+\centering\small
+\caption{潜空间 DiT（解码后，5000 张）。「最优」为 $w\in\{0,1,2,3,5\}$ 中 FD 最低者。像素 DiT 为同期训练的 6 层基线（\texttt{cond-adaln\_zero-s1}）。}\label{tab:ldm}
+\begin{tabular}{l r r r r r r}
+\toprule
+潜空间数据 & 潜维数 & 最优 $w$ & FD & acc & div & 无条件 FD \\
+\midrule
+$\beta=10$，原始均值 & 2048 & -- & 1037 & 0.099 & 1.00 & 1035 \\
+$\beta=10$，后验样本 & 2048 & -- & 1128 & 0.093 & 0.97 & 1129 \\
+$\beta=10$，标准化 & 2048 & 2 & 47.4 & 0.997 & 0.79 & 147 \\
+$\beta=1$，标准化 & 2048 & 2 & 23.9 & 0.994 & 0.86 & 139 \\
+$\beta=0.1$，标准化 & 2048 & 2 & 21.3 & 0.975 & 0.91 & 265 \\
+$\beta=100$，标准化 & 2048 & -- & 2939 & 0.100 & 0.00 & 2939 \\
+$\beta=10$，16 通道，标准化 & 256 & 1 & 16.4 & 0.935 & 0.97 & 52.5 \\
+$\beta=10$，4 通道，标准化 & 64 & 1 & \textbf{7.8} & 0.961 & 0.98 & \textbf{36.4} \\
+\midrule
+像素 DiT（$p=4$，6 层） & 1024 & 1 & 10.6 & 0.952 & 1.03 & 120 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{结果一：不标准化，潜空间 DiT 完全失败。}\Cref{tab:ldm} 第一行是 starter 的配方：在 $\beta=10$ 的原始编码均值上训练。所有 $w$ 下 FD 都约为 1037，类别准确率 $0.099$（随机水平），$w$ 对结果毫无影响：网络忽略了标签。它的 FD 与「从先验 $\N(0,I)$ 解码」（\cref{tab:vae}，1051）几乎相同。原因是 \cref{sec:vae} 的结果二：编码均值的标准差只有 0.18，回归目标 $z-\epsilon$ 的方差中 97\% 来自噪声；在 1 万步的预算内，标签带来的损失下降小到可以忽略。仅仅做逐通道标准化（不改变模型、步数与 VAE），FD 从 1037 降到 47.4，准确率从 0.099 升到 0.997。这是本文中单个改动带来的最大差异。它对应 Stable Diffusion 的缩放因子\cite{rombach2022high}，也说明面试中「为什么潜变量要乘 0.18215」的答案不是一个实现细节，而是信噪比的匹配。
+
+\paragraph{结果二：后验样本同样失败。}用 $\mu+\sigma_z\epsilon$ 训练时，$\sigma_z=e^{-0.03/2}\approx0.98$，噪声是信号（0.18）的 5 倍以上。网络学到的是聚合后验 $q(z)=\E_xq(z|x)$；当后验方差接近 1 时 $q(z)$ 几乎就是先验，解码结果也就接近先验样本（FD 1128，准确率 0.093）。所以 Lecture 04 用编码器均值，并不只是为了「去掉随机性」：对于 KL 权重较大的 VAE，后验样本中几乎没有关于 $x$ 的信息。
+
+\paragraph{结果三：潜空间越「好学」，生成越好，且需要的 guidance 越小。}标准化之后，FD 的排序是 4 通道（7.8）$<$ 16 通道（16.4）$<\beta=0.1$（21.3）$\approx\beta=1$（23.9）$<\beta=10$（47.4）。这个排序与 VAE 的重建 FD 并不一致：$\beta=0.1$ 的重建最好（28.4），生成却不如 4 通道。决定生成质量的不只是解码器的上限，还有潜分布本身是否容易建模。2048 维、各维都被用满的 $\beta=0.1$ 潜空间（编码均值标准差 0.79，聚合后验与先验严重不匹配）需要 $w=2$ 才能把准确率从 0.79 拉到 0.98；64 维的 4 通道潜空间在 $w=1$ 时 FD 就最低，无条件生成的 FD 也只有 36.4，是所有设置中最好的。这与 LDM 原论文中「中等压缩率最好」的结论\cite{rombach2022high}以及近年对潜空间可学性的讨论\cite{esser2021taming}一致。
+
+\paragraph{结果四：重建 FD 不是生成 FD 的下限。}一个直觉上的「上限」是：生成样本不可能比 VAE 的重建更好。\Cref{fig:ldm} 的竖线是 VAE 重建 5000 张测试图像的 FD，但 $\beta=10$ 标准化的生成 FD（47.4，$w=2$；$w=1$ 时 69.5）明显低于其重建 FD（227）。重建需要解码器复现每一张测试图（包括非典型的写法），而生成只需要落在解码器能够解码好的区域；guidance 又进一步把样本推向类别的典型区域（\cref{sec:gmm}）。因此，重建误差限制的是「能表示什么」，而不是 FD 这个分布层面的指标。
+
+\paragraph{结果五：潜空间 DiT 以更少的 token 达到像素 DiT 的质量。}4 通道潜空间 DiT 的 FD（7.8）优于同期训练的 6 层像素 DiT（10.6），而 token 数只有 16（像素 DiT 为 64）。与深度、宽度都相同的主模型（8 层、$d=256$）比较：潜空间 DiT 每次前向 0.21 GFLOPs，是像素 DiT（0.85）的 $1/4$；采样 5000 张（$w=3$、50 步，含解码）用时 116 秒对 210 秒；每步训练时间 0.18 秒对 0.39 秒（共享 GPU 下，只能作相对比较）。主模型训练了 2 万步，$w=1$ 的 FD 为 4.93，仍优于 1 万步的潜空间 DiT（7.8），所以本文不能断言潜空间在同等训练量下质量更高；能下的结论是：在 MNIST 这样的小图上，潜空间以 $1/4$ 的计算量达到了同一量级的质量。在高分辨率图像上，这个比例会变成 $f^2=64$ 甚至更大（\cref{sec:bg-vae}），这才是 latent diffusion 的主要动机\cite{rombach2022high}。
+
+\begin{takeaway}[：潜空间生成]
+\begin{itemize}[leftmargin=*,itemsep=0pt]
+\item 潜变量的尺度必须与噪声匹配。本文中仅标准化一项，FD 从 1037 降到 47。
+\item 用编码器均值，而不是后验样本：KL 权重大时，后验样本几乎不含信息。
+\item 好的潜空间要同时满足「可重建」与「可建模」；重建最好的潜空间不一定生成最好。
+\item 重建 FD 不是生成 FD 的下限，不要用它当作「天花板」来判断模型是否收敛。
+\end{itemize}
+\end{takeaway}
+
+%=====================================================================
+\section{面试视角：把 Lab 3 讲成能力}\label{sec:interview}
+%=====================================================================
+
+Lab 3 覆盖了当前图像/视频生成系统的三个核心组件，面试中被问到的频率最高。本节延续 Lab 1、Lab 2 的原则：每个结论都能当场推导，并附上本文的实测数字。算法岗关心 CFG 的推导与误解、VAE 的目标函数；工程岗关心 DiT 的实现细节、训练稳定性、吞吐与评测；研究岗关心 guidance 的副作用、潜空间设计与架构选择的依据。
+
+\subsection{两分钟讲完 Lab 3}
+
+\begin{enumerate}[leftmargin=*,itemsep=1pt]
+  \item \textbf{问题}（15 秒）：在 MNIST 上实现条件 flow matching、classifier-free guidance、DiT 与 VAE + 潜空间 DiT，并回答三个问题：CFG 采到的是什么分布；DiT 的哪些设计真正重要；潜空间的尺度与容量如何影响生成。
+  \item \textbf{做法}（30 秒）：17 个单元测试；一个 $99.48\%$ 的 MNIST 分类器作为测量仪器（acc、FD、多样性、最近邻比）；GMM 上的闭式 CFG 场作为参照；在一张 GPU 上并行跑 22 个 DiT、6 个 VAE、8 个潜空间 DiT 任务。
+  \item \textbf{三个数字}（45 秒）：GMM 上倾斜分布的类内标准差比恒为 $1.00$，而 CFG 在 $w=3$ 时压到 $0.71$，并且只在 $t<0.5$ 时施加 guidance 就能得到全部效果；MNIST 上主模型 $w=1$ 的 FD 为 $4.93$（真实数据下限 $3.44$），$w=3$ 时准确率从 $0.966$ 升到 $1.000$、类内多样性从 $1.02$ 降到 $0.78$、FD 升到 $86$；$\beta=10$ 的 VAE 编码均值标准差只有 $0.18$，仅做逐通道标准化就使潜空间 DiT 的 FD 从 $1037$（标签被忽略）降到 $47$。
+  \item \textbf{延伸}（30 秒）：共享标量后验方差时，KL 的「价格」与潜维数成正比，于是同一个 $\beta$ 下 4 通道潜变量的重建 MSE 是 128 通道的 $1/6$；这解释了为什么比较不同潜维数时必须重新调 $\beta$，也是 SD-VAE 使用极小 KL 权重的原因之一。
+\end{enumerate}
+
+\subsection{推导速记}
+
+\begin{enumerate}[leftmargin=*,itemsep=3pt]
+  \item \textbf{CFG 公式}：Gaussian 路径下 $u_t(x|y)=a_tx+b_t\nabla\log p_t(x|y)$；Bayes 给出 $\nabla\log p_t(x|y)=\nabla\log p_t(x)+\nabla\log p_t(y|x)$；把分类器项放大 $w$ 倍，再用 $b_t\nabla\log p_t(y|x)=u_t(x|y)-u_t(x)$ 消去分类器，得 $\tilde u=(1-w)u_\nul+wu_y$。
+  \item \textbf{CFG 不是倾斜采样}：$\nabla\log[p_t(x|y)^wp_t(x)^{1-w}]$ 与 CFG 场一致，但 $\{p_t(x|y)^wp_t(x)^{1-w}\}$ 不是同一个加噪过程的边际（幂次与高斯卷积不交换），所以 ODE 的终点不是 $p(x|y)^wp(x)^{1-w}$（\cref{app:tilt}，\cref{sec:gmm}）。
+  \item \textbf{GMM 的精确场}：$x_t|k\sim\N(t\mu_k,v_tI)$，$v_t=t^2s^2+(1-t)^2$；$u_t(x|k)=\mu_k+\frac{ts^2-(1-t)}{v_t}(x-t\mu_k)$；无条件场为后验加权平均（\cref{app:gmm}）。
+  \item \textbf{线性路径的目标}：$x_t=tz+(1-t)\epsilon$，$\dot x_t=z-\epsilon$；等价形式 $(z-x_t)/(1-t)$ 在 $t\to1$ 时数值不稳定。
+  \item \textbf{adaLN-Zero 初始为恒等}：门控 $\alpha=0$ 使残差支路输出为 0；$\partial\mathcal L/\partial\alpha\neq0$，所以门控先学，$\gamma,\beta$ 后学（\cref{app:adaln}）。
+  \item \textbf{计算量}：$n=(H/p)^2$ 个 token，每层注意力 $O(n^2d)$、MLP $O(nd^2)$。$p$ 减半，$n$ 变为 4 倍，注意力的 FLOPs 变为 16 倍，MLP 变为 4 倍；参数量几乎不变。DiT 论文的核心发现是 FID 与 GFLOPs 强相关，而不是与参数量\cite{peebles2023scalable}。
+  \item \textbf{重参数化}：$z=\mu+\sigma\odot\epsilon$，梯度经过 $\mu,\sigma$ 而不是采样操作；KL 闭式为 $\frac12\sum(\mu^2+\sigma^2-1-\log\sigma^2)$（\cref{app:kl}）。
+  \item \textbf{ELBO}：$\log p(x)\ge\E_q\log p(x|z)-\KL(q(z|x)\|p(z))$，差值为 $\KL(q(z|x)\|p(z|x))$。$\beta\neq1$ 时不再是 ELBO，而是率失真拉格朗日量\cite{alemi2018fixing}。
+  \item \textbf{FD/FID}：$\|\mu_1-\mu_2\|^2+\mathrm{tr}(\Sigma_1+\Sigma_2-2(\Sigma_1^{1/2}\Sigma_2\Sigma_1^{1/2})^{1/2})$。用特征分解计算对称矩阵的平方根，比通用的 \texttt{sqrtm} 稳定；有限样本时有正偏差，所以要给出真实数据的下限（这里 3.44）。
+\end{enumerate}
+
+\subsection{高频问答}
+
+{\small
+\begin{longtable}{p{0.05\linewidth}p{0.3\linewidth}p{0.57\linewidth}}
+\caption{Lab 3 高频问答（A：算法；E：工程；R：研究）}\label{tab:qa}\\
+\toprule
+类 & 问题 & 回答要点与证据 \\
+\midrule
+\endfirsthead
+\toprule
+类 & 问题 & 回答要点与证据 \\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+A & classifier guidance 与 CFG 的区别？ & 前者需要一个在带噪图像上训练的分类器，用 $\nabla\log p_t(y|x)$ 引导\cite{dhariwal2021diffusion}；后者用条件与无条件场之差隐式地表示这个梯度，只需在训练时丢弃标签\cite{ho2022classifier}。 \\
+A & CFG 采样的是 $p(x|y)^wp(x)^{1-w}$ 吗？ & 不是。GMM 上倾斜分布的类内标准差比恒为 $1.00$，CFG 在 $w=3$ 时为 $0.71$，并把模态外推 $0.27$（\cref{tab:gmm}）。每个 $t$ 上的 score 一致，但这族分布不是一个加噪过程的边际\cite{bradley2024classifier}。 \\
+A & 为什么 $w>1$ 能提高保真度？ & 它沿 $u_y-u_\nul$（隐式分类器梯度）外推，把样本推离其他类、收缩类内方差。代价是多样性下降，大 $w$ 时放大网络误差。 \\
+A & 标签丢弃率 $\eta$ 怎么选？ & 它决定条件与无条件分支的训练数据比例。本文扫描 $\eta\in[0.05,0.8]$：$w=1$ 的条件 FD 在 $\eta\le0.2$ 时最好（约 9.3），$\eta=0.8$ 时 16.0；无条件 FD 从 219 单调降到 79；$w=3$ 时 $\eta=0.05$ 的 FD（161）明显差于 $\eta=0.5$（102）（\cref{sec:eta}）。常用值 0.1--0.2；starter 用 0.35。 \\
+A & 无条件分支和条件分支必须是同一个网络吗？ & 不必须，但共享网络省一半参数和训练，并且两者误差相关、在差分中部分抵消。Autoguidance 用一个更差的同类模型代替无条件分支\cite{karras2024guiding}。 \\
+A & VAE 的 KL 项起什么作用？ & 使聚合后验接近先验，从而能从先验采样。$\beta=0.1$ 时重建 FD 为 28 但先验样本 FD 为 3184；$\beta=10$ 时先验样本 FD 降到 1051（\cref{tab:vae}）。 \\
+A & 什么是后验坍缩，怎么诊断？ & 编码器输出与 $x$ 无关，解码器忽略 $z$。$\beta=100$ 时活跃维度 0\%，均值标准差 $0.003$，重建 acc $0.098$。看活跃维度比例与每维 KL，比看总损失可靠\cite{bowman2016generating,burda2016importance}。 \\
+A & 为什么 latent diffusion 用编码器均值而不是采样？ & 均值是确定性的，目标不带额外噪声；采样把 $\sigma_z$ 的噪声加进数据分布。更关键的是信息量：$\beta=10$ 时 $\sigma_z\approx0.98$，后验样本的噪声是信号的 5 倍以上。本文中标准化均值的 FD 为 47，后验样本为 1128（标签被忽略）（\cref{sec:ldm}）。 \\
+E & adaLN-Zero 为什么比加性条件好？ & 条件通过缩放和平移作用于每一层的归一化特征，表达能力强于只加在输入上；零初始化让深层网络从恒等映射开始训练\cite{peebles2023scalable,goyal2017accurate}。本文（6 层，两个种子，$w=1$ 的 FD）：adaLN-Zero $10.3$、随机初始化 adaLN $10.2$、加性 $18.9$。调制显著优于加性；零初始化在 6 层时测不出差别（\cref{sec:cond}）。 \\
+E & patch size 怎么选？ & $p$ 决定 token 数与计算量。参数量相同（7.3M），$p=2/4/8$ 的 GFLOPs 为 2.83/0.64/0.16，FD 为 7.7/10.6/23.9。$p=8$ 落在 GFLOPs 曲线上；$p=2$ 与同 GFLOPs 的 12 层模型相比更差（7.7 对 5.4）且更慢，在 $32\times32$ 上 patch 已比笔画细（\cref{sec:scale}）。  \\
+E & 为什么最后一层要零初始化？ & 初始输出为 0，损失从 $\E\|z-\epsilon\|^2$ 开始，避免随机输出带来的大梯度；与 adaLN-Zero 的门控配合，网络在初始化时是「什么都不做」的。 \\
+E & 训练 DiT 用了哪些稳定化手段？ & 线性 warmup（500 步）、AdamW 与权重衰减 $10^{-4}$、梯度裁剪 1.0、EMA（0.999）。EMA 的效果最大：主模型 $w=1$ 的 FD 从原始权重的 18.5 降到 4.93（\cref{sec:main}）。 \\
+E & 一张 GPU 上的小模型怎么吃满？ & 单个小模型的 kernel 太小，GPU 利用率虽显示 100\% 但功耗只有 200 W/450 W。我们让 8--15 个任务作为独立进程并行；\texttt{torch.compile} 与 bf16 在争用下只带来约 1.3 倍。数据加载要放进 GPU 内存：starter 的逐张 PIL 变换在共享 CPU 上使 notebook 的 DiT 只有约 0.55 步/秒，缓存为张量后约 2.7 步/秒。 \\
+E & 用什么指标评估条件生成？ & 类别准确率（保真度）、FD（分布距离）、类内多样性、最近训练样本距离（记忆）。FD 需要给出真实数据在同样样本量下的下限；单看 FD 会混淆保真度与多样性\cite{kynkaanniemi2019improved}。 \\
+E & FID 计算中常见的坑？ & 样本量不同导致偏差不同；矩阵平方根数值误差（复数部分）；特征提取器的输入预处理不一致。我们用特征分解代替 \texttt{sqrtm}，并固定 5000 张样本。 \\
+E & 采样步数和采样器怎么选？ & 同 NFE 时 Heun 更好（NFE 32：87.5 对 99.0），Heun 16 步等于 Euler 128 步；但 Heun 1 步完全失败（FD 1210）。Euler 1 步给出与噪声无关的「类均值图」（\cref{sec:steps}）。Heun 每步两次网络调用，按 NFE 比较才公平。 \\
+R & guidance 只在部分时间施加有什么好处？ & GMM 上 $[0,0.5)$ 区间就给出全部效果，$[0.5,1)$ 几乎无效（\cref{fig:interval}）。可以省一半 guidance 计算，或避开最早区间以保留多样性\cite{kynkaanniemi2024applying}。MNIST 上 $w=3$ 只施加在 $[0.2,0.5)$ 时 FD 7.97、准确率 0.992，只施加在 $[0,0.2)$ 时 FD 81.4，FD 的代价几乎全部来自最早区间（\cref{tab:posthoc}）。 \\
+R & 大 $w$ 为什么会产生伪影？ & 网络误差 $\delta$ 被放大约 $2w-1$ 倍，且在低密度区域最大。GMM 上学到的场在 $w=8$ 时类内标准差比为 $6.13$，精确场为 $0.62$。 \\
+R & VAE 的潜维数怎么选？ & 维数决定压缩率与生成难度。本文中，在相同 $\beta$ 下 4 通道潜变量的重建 MSE 是 128 通道的 $1/6$，因为共享标量方差使 KL 的代价随维数增长。潜空间 DiT 上，4 通道的 FD 为 7.8，128 通道为 47；重建最好的 $\beta=0.1$ 并不生成最好（21.3）（\cref{sec:ldm}）。 \\
+R & 为什么潜变量需要缩放？ & 编码器均值标准差为 $0.18$，远小于噪声尺度；不缩放时路径的大部分时间信噪比极低。SD 用常数 0.18215 缩放\cite{rombach2022high}；也可以调整噪声调度\cite{chen2023importance,hoogeboom2023simple}。 \\
+R & DiT 的 scaling 规律是什么？ & 原论文：FID 随 GFLOPs 单调下降，与参数量相比 GFLOPs 是更好的预测量\cite{peebles2023scalable}。本文：GFLOPs 增加 49 倍，$w=1$ 的 FD 从 277 单调降到 5.4，双对数坐标下近似直线；参数量相同的三种 patch size 的 FD 相差 3 倍（\cref{fig:scaling}）。 \\
+R & 生成模型会记忆训练集吗？ & Lab 2 中，记忆由训练集大小与模型宽度之比决定。本文 MNIST 主模型的最近邻比在 $w=1$ 时为 0.78，$w\ge1.5$ 时为 0.65--0.70，但这个指标不能区分「高密度区」与「复制」，需要小训练集实验才能回答（\cref{sec:main} 结果四）；大模型上的数据提取见 \cite{carlini2023extracting,somepalli2023diffusion}。 \\
+\end{longtable}
+}
+
+\subsection{追问链}
+
+\begin{description}[leftmargin=1em,itemsep=2pt,font=\normalfont\bfseries]
+  \item[链 1：guidance。] CFG 公式怎么来的？$\to$ 它采样的是倾斜分布吗？$\to$ 那它实际做了什么（推离其他类、收缩类内方差）？$\to$ 作用集中在哪个噪声区间？$\to$ 大 $w$ 的伪影从哪里来，怎么缓解（guidance interval\cite{kynkaanniemi2024applying}、autoguidance\cite{karras2024guiding}、APG\cite{sadat2025eliminating}）？
+  \item[链 2：架构。] 图像怎么变成 token？$\to$ patch size 对计算量与质量的影响？$\to$ 时间与类别怎么注入？$\to$ adaLN-Zero 为什么零初始化？$\to$ 为什么用 GFLOPs 而不是参数量描述 scaling？$\to$ 位置编码去掉会怎样？
+  \item[链 3：潜空间。] 为什么在潜空间生成？$\to$ VAE 的 KL 权重怎么选？$\to$ 后验坍缩怎么诊断？$\to$ 潜变量的尺度为什么重要？$\to$ 潜维数如何权衡重建与生成（Stable Diffusion 的 4 通道、SD3 的 16 通道\cite{esser2024scaling}）？
+  \item[链 4：评测。] FID 衡量什么？$\to$ 为什么要报告下限？$\to$ FID 低就一定好吗（混淆保真度与多样性；precision/recall\cite{kynkaanniemi2019improved}）？$\to$ 怎么检测记忆？
+  \item[链 5：系统。] 小模型 GPU 利用率低怎么办？$\to$ 多进程共享 GPU 与 MPS、CUDA Graph、\texttt{torch.compile} 各自解决什么？$\to$ 数据加载如何成为瓶颈？$\to$ 为什么共享 GPU 下的计时只能横向比较？
+\end{description}
+
+\subsection{白板代码}
+
+\begin{lstlisting}
+def cfg_loss(net, z, y, eta, null, eps=1e-3):        # linear path, t=0 noise, t=1 data
+    y = torch.where(torch.rand(len(y)) < eta, torch.full_like(y, null), y)
+    t = torch.rand(len(z)) * (1 - eps)
+    noise = torch.randn_like(z)
+    tt = t.view(-1, *[1] * (z.dim() - 1))
+    x = tt * z + (1 - tt) * noise
+    return ((net(x, t, y) - (z - noise)) ** 2).mean()
+
+@torch.no_grad()
+def cfg_sample(net, x, y, w, null, steps):            # Euler, both branches in one batch
+    for i in range(steps):
+        t = torch.full((len(x),), i / steps)
+        u = net(torch.cat([x, x]), torch.cat([t, t]), torch.cat([y, torch.full_like(y, null)]))
+        u_c, u_u = u.chunk(2)
+        x = x + (u_u + w * (u_c - u_u)) / steps
+    return x
+
+class AdaLNZeroBlock(nn.Module):
+    def __init__(self, d, heads):
+        super().__init__()
+        self.ln1, self.ln2 = nn.LayerNorm(d, elementwise_affine=False), nn.LayerNorm(d, elementwise_affine=False)
+        self.attn = nn.MultiheadAttention(d, heads, batch_first=True)
+        self.mlp = nn.Sequential(nn.Linear(d, 4 * d), nn.GELU(), nn.Linear(4 * d, d))
+        self.ada = nn.Sequential(nn.SiLU(), nn.Linear(d, 6 * d))
+        nn.init.zeros_(self.ada[1].weight); nn.init.zeros_(self.ada[1].bias)
+    def forward(self, x, c):                         # x: b n d, c: b d
+        b1, g1, a1, b2, g2, a2 = self.ada(c)[:, None].chunk(6, dim=-1)
+        h = self.ln1(x) * (1 + g1) + b1
+        x = x + a1 * self.attn(h, h, h, need_weights=False)[0]
+        return x + a2 * self.mlp(self.ln2(x) * (1 + g2) + b2)
+
+def vae_loss(enc, dec, x, beta):                      # scalar log-variances as in the starter
+    mu, logvar_z = enc(x)
+    z = mu + (0.5 * logvar_z).exp() * torch.randn_like(mu)   # reparameterisation
+    xm, logvar_x = dec(z)
+    nll = 0.5 * (((x - xm) ** 2) / logvar_x.exp() + logvar_x + math.log(2 * math.pi))
+    kl = 0.5 * (mu ** 2 + logvar_z.exp() - 1 - logvar_z)
+    return (nll.flatten(1).sum(1) + beta * kl.expand_as(mu).flatten(1).sum(1)).mean()
+\end{lstlisting}
+
+三个容易被追问的细节：(1) 采样时把两路前向拼成一个 batch，比两次调用快（小模型尤其明显）；(2) $t$ 的形状必须与 $x$ 广播一致，或在网络内部统一 reshape；(3) 标量 \texttt{logvar\_z} 必须 \texttt{expand\_as(mu)} 后再求和，否则 KL 少乘了潜维数（这里是 2048 倍）。
+
+\subsection{静默 bug 清单}
+
+\begin{table}[H]
+\centering\small
+\caption{条件生成、DiT 与 VAE 中的静默 bug}\label{tab:bugs}
+\begin{tabularx}{\linewidth}{p{0.26\linewidth}p{0.25\linewidth}X}
+\toprule
+错误 & 症状 & 检测方法 \\
+\midrule
+Fourier 编码中 $t$ 的形状为 $b\times1\times1\times1$ & 广播成 $b\times1\times1\times d$ 或报错 & 单元测试：两种形状输出相同 \\
+标量 \texttt{z\_logvar} 未 \texttt{expand} 就求和 & KL 少乘潜维数，$\beta$ 实际小 2048 倍 & 测试 $\sigma=2$ 时 KL 等于逐维公式乘维数 \\
+空标签的嵌入表没有多留一行 & 索引越界，或空标签与类 9 共享嵌入 & 嵌入表长度为 \texttt{num\_classes+1} \\
+CFG 中 $w$ 与 $1-w$ 写反 & $w=0$ 时得到条件样本 & 测试 $w=0$、$w=1$ 两个端点 \\
+采样时间方向与训练相反（$t=1$ 为噪声） & 样本全是噪声或灰色 & 用精确场在 GMM 上跑同一采样器 \\
+潜空间 DiT 训练时梯度流入编码器 & 潜分布漂移，回归目标是移动靶 & 编码放在 \texttt{no\_grad} 中并冻结 VAE \\
+潜变量未缩放 & 训练正常但样本模糊 & 打印编码均值的标准差（这里 0.18） \\
+FD 用 \texttt{sqrtm} 且未处理复数 & 偶发的 NaN 或负值 & 用特征分解；相同分布时应接近有限样本下限 \\
+数据增强或评估时未切到 \texttt{eval()} & GroupNorm/Dropout 行为不同 & 比较 \texttt{train()} 与 \texttt{eval()} 下同一输入的输出 \\
+评估用训练权重而不是 EMA & 样本质量低于预期 & 两者分别评估 \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{研究向的开放问题}
+
+\begin{enumerate}[leftmargin=*,itemsep=1pt]
+  \item \textbf{CFG 收缩率的闭式。}\Cref{app:universal} 证明了收缩比只依赖 $w$（及分量的几何），但没有给出它的表达式：$w=1.5,2,3,5,8$ 时为 $0.845,0.777,0.709,0.649,0.611$，似乎趋于一个正的极限。在两个分量、$\delta$ 的一维动力学下能否解出这个函数，并与 \cite{bradley2024classifier} 的预测比较？分量个数与间距如何改变它？
+  \item \textbf{guidance 区间与多样性。}GMM 上 $[0,0.2)$ 主要决定外推、$[0.2,0.5)$ 主要决定收缩。在 MNIST 或更大的数据上，是否存在一个只提高保真度、不损失多样性的区间？
+  \item \textbf{KL 价格与潜维数。}标量后验方差使 KL 的价格与维数成正比。若改为逐维方差，或按维数归一化 $\beta$，4 通道与 128 通道 VAE 的率失真曲线是否重合？对潜空间生成质量的影响如何？
+  \item \textbf{记忆与容量。}Lab 2 中记忆由 $N/\text{宽度}$ 决定。MNIST 上的 DiT 在 6 万张图上不记忆；若把训练集缩小到几百张，转折点在哪里，是否仍与模型 FLOPs 成比例？
+\end{enumerate}
+
+%=====================================================================
+\section{讨论}
+%=====================================================================
+
+\paragraph{参照系。}与前两个 Lab 一样，最有说服力的结论来自有闭式答案的设定：GMM 上可以精确地计算 CFG 场与倾斜分布，因此「CFG 不是倾斜采样」不是一个经验判断，而是直接比较两个精确样本的结果。MNIST 上没有闭式参照，我们用分类器指标并给出真实数据的下限，以区分统计噪声与真实差异。
+
+\paragraph{与大规模系统的联系。}本文的每个现象都对应大规模系统中的一个设计：guidance 的副作用与区间（EDM2、SD3 的 guidance 设置\cite{kynkaanniemi2024applying,karras2024guiding}），adaLN-Zero 与 patch size（DiT、SD3、MovieGen\cite{peebles2023scalable,esser2024scaling,polyak2024movie}），潜变量的缩放与通道数（SD 的 0.18215 与 4 通道、SD3 的 16 通道\cite{rombach2022high,esser2024scaling}）。
+
+\paragraph{局限。}\label{sec:limits}(1) MNIST 很简单，分类器 FD 不等于 Inception FID，只能在本文内部比较。(2) 所有 MNIST 任务在同一张 GPU 上并行运行，计时只能横向比较。(3) 除条件方式外，大多数消融只有一个种子。条件方式的两个种子之间 $w=1$ 的 FD 相差 0.6--1.1（\cref{tab:cond}），小于这个量级的差异本文不作解读。(4) VAE 只训练 5000 步，没有使用感知损失或对抗损失，重建比实际系统模糊。(5) GPU 实例在最后一波任务进行中失去连接：小训练集记忆实验与 guidance 区间实验的完整结果未能取回，后者只报告日志中已有的三个区间（\cref{sec:posthoc}）；GPU 上完整执行的 notebook 也未取回，仓库中的 notebook 是 CPU 上缩减步数的冒烟执行（\cref{sec:nb}）。
+
+%=====================================================================
+\section{复现}
+%=====================================================================
+\begin{lstlisting}[language=bash]
+cd solutions/iap2026/lab3-dit-vae
+python -m pytest -q tests                      # 17 passed, ~8 s (CPU)
+python gmm_experiments.py                      # GMM closed-form CFG + guidance intervals (CPU, ~2 min)
+python run_experiments.py --job prep           # MNIST cache + evaluation classifier (99.48%)
+python run_experiments.py --family main cond patch scale eta --workers 9   # DiT jobs (GPU)
+python run_experiments.py --family vae ldm --workers 8                     # VAE, then latent DiT
+python posthoc.py                              # guidance intervals + nearest-neighbour pairs on main.pt
+python build_notebook.py                       # build + execute lab_three_solution.ipynb (GPU)
+python make_figures.py                         # figures + artifacts/summary.json
+cd ../../../reports/lab3 && latexmk -xelatex lab3_report.tex
+\end{lstlisting}
+环境：Python 3.12，PyTorch 2.8.0 + CUDA 12.8，一张 RTX 6000D（85 GB）；本地验证用 PyTorch 2.6.0（CPU）。每个 GPU 任务是独立进程，使用固定种子。
+
+\appendix
+\section{推导}
+
+\subsection{GMM 上的精确条件场与无条件场}\label{app:gmm}
+设 $z|y=k\sim\N(\mu_k,s^2I)$，$x_t=tz+(1-t)\epsilon$。则 $x_t|y=k\sim\N(t\mu_k,v_tI)$，$v_t=t^2s^2+(1-t)^2$。$(z,\epsilon)$ 与 $x_t$ 联合高斯，
+\[
+\E[z|x_t,k]=\mu_k+\frac{ts^2}{v_t}(x_t-t\mu_k),\qquad \E[\epsilon|x_t,k]=\frac{1-t}{v_t}(x_t-t\mu_k),
+\]
+所以 $u_t(x|k)=\E[z-\epsilon|x_t=x,k]=\mu_k+\frac{ts^2-(1-t)}{v_t}(x-t\mu_k)$。无条件场是后验加权平均 $u_t(x|\nul)=\sum_k\pi_k(x)u_t(x|k)$，$\pi_k(x)\propto\N(x;t\mu_k,v_tI)$。倾斜分布 $p(x|k)^wp(x)^{1-w}$ 在 $600\times600$ 的网格上归一化后做逆 CDF 抽样。
+
+\subsection{CFG 与倾斜分布的 score}\label{app:tilt}
+对任意 $t$，$\nabla\log\bigl[p_t(x|y)^wp_t(x)^{1-w}\bigr]=w\nabla\log p_t(x|y)+(1-w)\nabla\log p_t(x)$，代入 $u=a_tx+b_t\nabla\log p$ 即得 \cref{eq:cfg}。但若要求一族边际 $q_t$ 由同一个前向加噪过程产生，就需要 $q_t=q_1*\N$ 形式的卷积关系；$p_t(x|y)^wp_t(x)^{1-w}$ 一般不满足（卷积与幂次不交换），所以 \cref{eq:cfg} 的 ODE 不以 $q_1=p(x|y)^wp(x)^{1-w}$ 为终点。
+
+\subsection{GMM 上 CFG 作用的普适性}\label{app:universal}
+记 $c_t=\frac{ts^2-(1-t)}{v_t}$，则 $u_t(x|k)=\mu_k+c_t(x-t\mu_k)$。于是
+\[
+u_t(x|0)-u_t(x|k)=(1-tc_t)(\mu_0-\mu_k),\qquad 1-tc_t=\frac{v_t-t^2s^2+t(1-t)}{v_t}=\frac{1-t}{v_t},
+\]
+对后验加权求和即得正文中的 guidance 项。后验的 logit 差为 $\log\frac{\pi_0}{\pi_k}=\frac{t(\mu_0-\mu_k)\cdot x}{v_t}-\frac{t^2(\|\mu_0\|^2-\|\mu_k\|^2)}{2v_t}$；把 $x=t\mu_0+\sqrt{v_t}\,\delta$ 代入，它等于 $\frac{t^2\|\mu_0-\mu_k\|^2}{2v_t}+\frac{t(\mu_0-\mu_k)\cdot\delta}{\sqrt{v_t}}$。当 $t^2\|\mu_0-\mu_k\|^2/v_t\gg1$ 时 $\pi_0\to1$，guidance 项消失；这里 $\|\mu_0-\mu_k\|=2\sqrt3$，窗口大致是 $t\lesssim0.3$--$0.4$。窗口内 $t^2s^2\ll(1-t)^2$（$s\lesssim1$），$\delta$ 的 CFG 动力学
+\[
+\dot\delta=\frac{\dd}{\dd t}\frac{x-t\mu_0}{\sqrt{v_t}}=\frac{(w-1)(1-t)}{v_t^{3/2}}\sum_k\pi_k(\delta)(\mu_0-\mu_k)
+\]
+（条件场部分恰好使 $\delta$ 保持不变：条件 ODE 把 $\N(t\mu_0,v_tI)$ 线性地送到 $\N(\mu_0,s^2I)$，偏差按 $\sqrt{v_t}$ 缩放）只通过 $v_t\approx(1-t)^2$ 依赖时间，与 $s$ 无关。窗口之后 $\dot\delta=0$，终点 $x_1=\mu_0+s\,\delta_1$。所以 $\mathrm{std}(x_1)/s=\mathrm{std}(\delta_1)$ 与偏移$/s=\E[\delta_1]\cdot\hat\mu_0$ 只依赖 $w$。
+
+\subsection{adaLN-Zero 初始为恒等}\label{app:adaln}
+回归层权重与偏置为 0 时 $\alpha_1=\alpha_2=0$，两条残差支路的输出被乘以 0，block 输出 $x$。梯度方面，$\partial\mathcal L/\partial\alpha_1=\mathrm{Attn}(\cdot)\odot\partial\mathcal L/\partial x$ 非零，所以门控在第一步就会离开 0；而 $\gamma,\beta$ 的梯度在 $\alpha=0$ 时为 0，要等门控打开后才开始学习。
+
+\subsection{对角高斯的 KL}\label{app:kl}
+$\KL(\N(\mu,\sigma^2)\|\N(0,1))=\E_q[\log q-\log p]=-\frac12\log\sigma^2-\frac12+\frac12(\mu^2+\sigma^2)$，按维度求和即 \cref{eq:vae}。固定 $\mu$，对 $\sigma^2$ 求导得 $\frac12(1-1/\sigma^2)$，最小值在 $\sigma^2=1$。
+
+\bibliographystyle{IEEEtran}
+\bibliography{../references}
+
+\end{document}

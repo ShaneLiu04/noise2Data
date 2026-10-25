@@ -36,15 +36,23 @@
 - [x] [Lab 2 报告](reports/lab2/lab2_report.pdf)（含面试章节），综述同步补充
 - [x] 面试追问的三组实验（24 个任务）：一轮 reflow、宽度对记忆、按时间选择 score；写进报告、作品集故事 7–10 和题库 Q21–Q25
 
+## Lab 3（[实现](solutions/iap2026/lab3-dit-vae/README.md)）
+
+- [x] `lab3` 包：Fourier 编码、patchify、MHA、DiT（adaLN-Zero / adaLN / 加性）、depatchify、VAE（残差块、注意力块、KL）、CFG 训练与采样、评测分类器；17 个测试
+- [x] 官方 notebook 填空（`lab_three_solution.ipynb`）；仓库中为 CPU 冒烟执行
+- [x] GMM 上的闭式 CFG：倾斜分布对照、guidance 区间、分量方差扫描与普适性推导
+- [x] 36 个 GPU 训练任务：主模型 guidance / EMA / 步数与采样器，条件注入 × 2 种子与无位置编码，规模与 patch size，η，VAE 的 β 与潜通道，潜空间 DiT 的标准化与后验采样
+- [x] [Lab 3 报告](reports/lab3/lab3_report.pdf)（含面试章节）；题库 Q26–Q35、作品集故事 11–12、公式卡同步补充
+
 ## 面试出口
 
 - [x] [作品集](interview/PORTFOLIO.md)：六个故事，每个包括 20 秒版、STAR、配图和「不能推出」
 - [x] [白板编码](interview/CODING.md)、[系统设计](interview/SYSTEM-DESIGN.md)、[模拟面试](interview/MOCK.md)、[论文](interview/PAPERS.md)
-- [x] [公式卡](interview/FORMULAS.md)、[问答](interview/COURSE-QA.md)、[题库 Q1–Q20](interview/QUESTION-BANK.md)、[工程](interview/ENGINEERING.md)
+- [x] [公式卡](interview/FORMULAS.md)、[问答](interview/COURSE-QA.md)、[题库 Q1–Q35](interview/QUESTION-BANK.md)、[工程](interview/ENGINEERING.md)
 
 ## 还没做
 
-- [ ] 官方 notebook：Lab 3 的 MNIST、VAE、DiT
+- [ ] Lab 3：小训练集记忆实验（`mem` 族）与完整的 MNIST guidance 区间扫描重跑取回；GPU 上完整执行 notebook
 - [ ] Lab 2：按 `t` 混合换算 score 与 CSM score；记忆转折点随网络宽度与维度的变化
 - [ ] 余弦 schedule 的优势在调整时间网格后是否还在
 - [ ] 128 步时 SDE 略差于 ODE 的原因（对 score 换算做消融）

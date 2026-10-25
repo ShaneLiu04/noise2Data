@@ -21,6 +21,10 @@ Thumbs.db
 !solutions/iap2026/lab2-flow-score/artifacts_run.log
 !solutions/iap2026/lab2-flow-score/nb_build.log
 !solutions/iap2026/lab2-flow-score/artifacts_run_iv.log
+!solutions/iap2026/lab2-flow-score/artifacts_run_nwidth.log
+!solutions/iap2026/lab3-dit-vae/nb_build.log
+!solutions/iap2026/lab3-dit-vae/pool_*.log
+!solutions/iap2026/lab3-dit-vae/logs/*.log
 *.out
 
 # LaTeX build files (PDFs are kept)
@@ -54,3 +58,5 @@ solutions/**/*.pt
 solutions/**/*.pth
 solutions/**/*.ckpt
 solutions/**/*.safetensors
+solutions/**/data/
+solutions/**/artifacts_smoke/

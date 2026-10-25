@@ -261,12 +261,14 @@ Song 等人\cite{song2021score}将 DDPM\cite{ho2020denoising}与 NCSN\cite{song2
 
 \textbf{实测（图~\ref{fig:cfg}）。}$w=1$ 时到 $p(x|y)$ 的 SW2 最小（0.036）。$w=2$ 时贴合度为 1.000（真实数据只有 0.969），类内标准差只剩真值的 0.57，SW2 为 0.308。$\eta=0$ 时 $w=2$ 的 SW2 为 1.402，是 $\eta=0.2$ 时的 4.6 倍；$\eta$ 在 0.05 到 0.5 之间几乎没有差别（0.319、0.308、0.303）。由此可以得出两个面试结论：$w>1$ 不再对应 $p(x|y)$，它换来的是贴合度，牺牲的是多样性；$\eta$ 必须大于 0，但具体取值通常不敏感。
 
+\textbf{闭式参照（Lab 3）。}三分量 GMM 上 CFG 场有闭式，倾斜分布 $p(x|y)^wp(x)^{1-w}$ 可以在网格上精确抽样。分量分离（$s=0.2$）时倾斜分布等于 $p(x|y)$，类内标准差比恒为 1.00；精确 CFG 场在 $w=3$、$8$ 时为 0.71、0.62，并把模态沿远离其他分量的方向推出 0.27、0.57。作用全部发生在高噪声阶段：只在 $t\in[0,0.5)$（$t=0$ 为噪声）施加 guidance 就复现全部效果，$[0.8,1)$ 完全无效，与 guidance interval\cite{kynkaanniemi2024applying}的经验一致。学到的网络在 $w\ge5$ 时类内标准差反而升到 1.71、6.13：$w$ 放大了网络在低密度区的误差，这是大 $w$ 伪影的二维版本\cite{karras2024guiding,sadat2025eliminating}。
+
 \subsection{其他条件化方式}
 
 FiLM\cite{perez2018film}与 adaLN 用条件向量调制归一化层；cross-attention 把文本 token（CLIP\cite{radford2021learning}、T5\cite{raffel2020exploring}）注入每一层；ControlNet\cite{zhang2023adding}通过零初始化的旁路加入空间控制；LoRA\cite{hu2022lora}用低秩增量做轻量微调；SDEdit\cite{meng2022sdedit}从部分加噪的图像出发编辑；DPS\cite{chung2023diffusion}把观测似然的梯度加入逆向过程，求解一般的逆问题。
 
 \begin{iqbox}{面试追问链 2：CFG}
-\textbf{Q1}：$w=3$ 时采样的是什么分布？\quad \textbf{A}：近似 $p(x)p(y|x)^w$ 的锐化版本，不再保证边缘分布正确。\\
+\textbf{Q1}：$w=3$ 时采样的是什么分布？\quad \textbf{A}：不是 $p(x|y)^wp(x)^{1-w}$。每个 $t$ 上 CFG 的 score 等于这个倾斜分布的 score，但 $\{p_t(x|y)^wp_t(x)^{1-w}\}_t$ 不是同一个加噪过程的边际\cite{bradley2024classifier}。Lab 3 在 GMM 上精确比较：分量分离时倾斜分布就是 $p(x|y)$（类内标准差比 1.00），CFG 却把它压到 0.71 并向外推。\\
 \textbf{Q2}：为什么 CFG 让推理成本翻倍？如何缓解？\quad \textbf{A}：每一步都要计算 $u_y$ 与 $u_\varnothing$。可以在 batch 维拼接（省 kernel launch，不省 FLOPs），只在部分步上做 guidance，或者把 $w$ 蒸馏进学生模型。$u_\varnothing$ 不能跨请求缓存，因为它依赖 $x_t$。\\
 \textbf{常见错误回答}：「推理时随机初始化一个空标签嵌入即可。」实测表明，$\eta=0$ 时 $w=2$ 的距离恶化 4.6 倍。
 \end{iqbox}
@@ -278,6 +280,8 @@ FiLM\cite{perez2018film}与 adaLN 用条件向量调制归一化层；cross-atte
 \textbf{U-Net 与 DiT。}早期扩散模型使用带自注意力的 U-Net\cite{ronneberger2015unet,ho2020denoising}。DiT\cite{peebles2023scalable}将潜变量切成 $p\times p$ 的 patch 后送入 Transformer\cite{vaswani2017attention}，用 adaLN-Zero 注入时间与类别，并将残差分支零初始化，使网络从恒等映射开始训练。Token 数为 $(H/fp)(W/fp)$，其中 $f$ 是 VAE 的下采样倍数。例如 $1024^2$ 的图像在 $f=8$、$p=2$ 时有 4096 个 token；在像素空间用同样的 patch，则有 262144 个 token，注意力的二次项相差 4096 倍。SD3\cite{esser2024scaling}采用文本与图像双流的 MM-DiT；PixArt-$\alpha$\cite{chen2024pixart}通过分阶段训练降低了 DiT 的训练成本。
 
 \textbf{VAE 与潜空间扩散。}VAE\cite{kingma2014auto}的 KL 项有闭式 $\tfrac12(\mu^2+\sigma^2-1-\log\sigma^2)$，在 $\mu=0,\sigma=1$ 时为 0。LDM\cite{rombach2022high}先训练 VAE，再在冻结编码器的潜空间中训练生成模型；生成阶段编码器必须停止梯度，否则概率路径的端点会随训练移动。
+
+\textbf{MNIST 上的 VAE（Lab 3）。}$\beta$ 从 0.1 到 100，每张图的率依次为 1011、272、32、0.01 nats，构成一条率失真曲线\cite{alemi2018fixing}：$\beta\le1$ 重建近乎完美，但先验样本的分类器 FD 超过 2000（聚合后验只占先验的一小块）；$\beta=100$ 时活跃维度为 0，即后验坍缩\cite{bowman2016generating}。$\beta=10$ 时编码均值的标准差只有 0.18，直接在上面做 flow matching 时数据尺度比噪声小 5 倍，这就是 SD 乘 0.18215 的原因。一个反直觉的结果是：同为 $\beta=10$，4 通道潜变量的重建 MSE（0.033）是 128 通道（0.212）的 $1/6$。原因在于后验方差是共享标量，KL 中 $-\frac D2\log\sigma_z^2$ 的代价随潜维数 $D$ 线性增长，所以同一个 $\beta$ 在不同 $D$ 下不可比。
 
 \textbf{实测（图~\ref{fig:latent}）。}把棋盘嵌入 $\R^{64}$ 的随机平面并加噪声，用同样的网络和步数训练：在 64 维原空间中，平面内 SW2 为 0.210；先用 PCA 降到 2 维，为 0.042，好 5 倍。代价是离面细节完全丢失（RMS 从 0.158 降到 0.002），这对应 VAE 的重建误差上限。每步训练时间只从 42 ms 降到 36 ms，因为 MLP 的成本由隐藏层宽度决定；在图像上，速度的提升来自 token 数和注意力的二次项。
 
