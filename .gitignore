@@ -15,7 +15,19 @@ Thumbs.db
 *.aux
 *.log
 !solutions/iap2026/toy-suite/artifacts/run_full.log
+!solutions/iap2026/lab1-odes-sdes/artifacts_run.log
+!solutions/iap2026/lab1-odes-sdes/nb_build.log
 *.out
+
+# LaTeX build files (PDFs are kept)
+*.fls
+*.fdb_latexmk
+*.xdv
+*.bbl
+*.blg
+*.toc
+*.synctex.gz
+reports/**/build.log
 
 # Secrets
 .env

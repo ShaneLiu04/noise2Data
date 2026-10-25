@@ -1,0 +1,391 @@
+% !TEX program = xelatex
+\documentclass[11pt,a4paper,fontset=windows]{ctexart}
+
+\usepackage[margin=2.3cm]{geometry}
+\usepackage{amsmath,amssymb,amsthm,mathtools,bm}
+\usepackage{graphicx,float,caption,subcaption}
+\usepackage{booktabs,multirow,makecell,array,tabularx}
+\usepackage{enumitem}
+\usepackage{xcolor}
+\usepackage[most]{tcolorbox}
+\usepackage{listings}
+\usepackage{siunitx}
+\usepackage[colorlinks=true,linkcolor=blue!60!black,citecolor=green!40!black,urlcolor=blue!60!black]{hyperref}
+\usepackage[capitalise,nameinlink]{cleveref}
+\usepackage{cite}
+
+\crefname{figure}{图}{图}
+\crefname{table}{表}{表}
+\crefname{equation}{式}{式}
+\crefname{section}{第}{第}
+\crefformat{section}{第~#2#1#3~节}
+\crefname{appendix}{附录}{附录}
+
+\newtheorem{proposition}{命题}
+\theoremstyle{remark}
+\newtheorem*{remark}{注}
+
+\newtcolorbox{takeaway}[1][]{colback=blue!3,colframe=blue!45!black,boxrule=0.5pt,arc=1.5pt,
+  left=4pt,right=4pt,top=3pt,bottom=3pt,fonttitle=\bfseries\small,title={面试要点 #1}}
+
+\lstset{basicstyle=\ttfamily\small,keywordstyle=\color{blue!60!black},commentstyle=\color{green!40!black},
+  frame=single,framerule=0.3pt,rulecolor=\color{black!30},columns=fullflexible,breaklines=true,language=Python,
+  showstringspaces=false}
+
+\newcommand{\E}{\mathbb{E}}
+\newcommand{\Var}{\mathrm{Var}}
+\newcommand{\N}{\mathcal{N}}
+\newcommand{\dd}{\mathrm{d}}
+\newcommand{\figdir}{figures}
+\emergencystretch=2em
+
+\title{\textbf{MIT 6.S184 Lab 1 实验报告}\\[4pt]
+\large ODE/SDE 的数值模拟、Langevin Dynamics 及其对生成模型的启示}
+\author{ShaneLiu04\thanks{GitHub: \url{https://github.com/ShaneLiu04}。代码、原始指标与本报告源文件见仓库 \texttt{solutions/iap2026/lab1-odes-sdes} 与 \texttt{reports/lab1}。}}
+\date{2026 年 10 月}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+本文完成 MIT 6.S184（IAP 2026）Lab 1 的全部编程题与问答题，并在课程要求之外做了 7 组可复现的定量实验。实现方面，我们给出与官方 starter 接口一致的 Euler、Heun 与 Euler--Maruyama（EM）模拟器，以及 Brownian motion、Ornstein--Uhlenbeck（OU）过程和 overdamped Langevin dynamics 三类 SDE，并用 12 个单元测试把每个闭式结论变成可执行的断言。实验方面：(1) 布朗运动的经验方差与二次变差均与 $\sigma^2 t$ 吻合，误差在 $0.5\%$ 以内；(2) EM 的强收敛阶在乘性噪声（GBM）上为 $0.55$，在加性噪声（OU）上为 $1.04$，弱收敛阶约为 $1$，与 Kloeden--Platen 理论一致；(3) EM 在 OU 上的离散稳态方差严格服从 $D/(1-\theta h/2)$，$\theta h>2$ 时发散；(4) notebook 中 $D=4$ 一列在给定时长内并未达到稳态，实测方差 $7.03$，而闭式解给出 $7.04$；(5) Langevin 动力学的收敛曲线在重标时间 $\sigma^2 t$ 下重合，ULA 的离散化偏差与闭式 $s/\sqrt{1-h\sigma^2/4s^2}$ 吻合；(6) 双峰分布的跨峰逃逸时间随势垒指数增长，$\log\tau$ 对 $a^2$ 的斜率为 $0.47$，接近 Kramers 定律预测的 $0.5$，从定量上解释了「单条 Langevin 链难以采样多峰分布」，也说明了 diffusion / flow 模型为什么要用一条噪声退火的路径；(7) 工程上，解析 score 比 \texttt{vmap(jacrev)} 快 $2.6$--$3.8$ 倍，最大误差 $5\times10^{-4}$。每一节末尾总结了对应的面试要点。
+\end{abstract}
+
+\tableofcontents
+\newpage
+
+%=====================================================================
+\section{引言}
+%=====================================================================
+
+Flow matching 与 diffusion 模型的采样器本质上是在数值求解一个 ODE 或 SDE：网络给出漂移项 $u_t^\theta(x)$，采样器从 $t=0$ 的噪声积分到 $t=1$ 的数据\cite{holderrieth2025intro,song2021score,lipman2023flow}。因此，在训练任何网络之前，有两件事必须先弄清楚：模拟器本身是否正确，以及漂移和扩散系数如何决定分布的演化。Lab 1 正是为此而设计的。它不涉及神经网络，只用 Brownian motion、OU 过程和 Langevin dynamics 这三个有闭式性质的系统，建立对「点的轨迹」和「分布的演化」的直觉。
+
+本文的贡献有三部分：
+
+\begin{enumerate}[leftmargin=*,itemsep=2pt]
+  \item \textbf{完成全部作业}。6 个 \texttt{Fill me in!} 的实现与 8 个问答题的解答（\cref{sec:answers}），并给出可执行的 notebook \texttt{lab\_one\_solution.ipynb}：运行无报错，内嵌 5 张图，3.2 节的数值验证误差为 $2.4\times10^{-7}$。
+  \item \textbf{可验证的实现}。独立的 Python 包 \texttt{lab1}，含 12 个单元测试，覆盖 ODE 积分阶、零扩散时 EM 与 Euler 等价、布朗方差、OU 矩、score 正确性、Langevin 不变性以及 OU 与 Langevin 的等价（\cref{sec:impl}）。
+  \item \textbf{超出作业的定量实验}。7 组共 120 个任务，在 8 个 CPU 进程上并行，用时 292 秒。每个结论都与闭式理论对照，并给出 3 到 5 个随机种子的均值与标准差（\cref{sec:exp}）。
+\end{enumerate}
+
+全文的时间约定与课程一致：在生成模型的语境下，$t=0$ 对应噪声，$t=1$ 对应数据。Lab 1 中的 SDE 不涉及这一方向，时间区间按题目设定。
+
+%=====================================================================
+\section{背景}
+%=====================================================================
+
+\subsection{ODE、SDE 与数值格式}
+
+时间依赖的向量场 $u:\mathbb R^d\times[0,1]\to\mathbb R^d$ 定义了 ODE $\dd X_t=u_t(X_t)\,\dd t$。在其上加入 Brownian motion $W_t$ 驱动的噪声，得到 Itô SDE
+\begin{equation}\label{eq:sde}
+  \dd X_t = u_t(X_t)\,\dd t + \sigma_t(X_t)\,\dd W_t,
+\end{equation}
+其中 $u$ 称为漂移系数（drift coefficient），$\sigma$ 称为扩散系数（diffusion coefficient）\cite{oksendal2003stochastic}。在步长 $h$ 下，三种显式格式为
+\begin{align}
+  \text{Euler:}\quad & X_{t+h}=X_t+h\,u_t(X_t), \label{eq:euler}\\
+  \text{Heun:}\quad & \tilde X = X_t+h\,u_t(X_t),\quad X_{t+h}=X_t+\tfrac h2\bigl(u_t(X_t)+u_{t+h}(\tilde X)\bigr), \label{eq:heun}\\
+  \text{Euler--Maruyama:}\quad & X_{t+h}=X_t+h\,u_t(X_t)+\sqrt h\,\sigma_t(X_t)\,z,\quad z\sim\N(0,I_d). \label{eq:em}
+\end{align}
+\Cref{eq:em} 中的 $\sqrt h$ 来自 $W_{t+h}-W_t\sim\N(0,hI)$。这是 SDE 数值方法中最常见的错误来源，\cref{sec:bm} 会定量说明把它写成 $h$ 的后果。
+
+\subsection{收敛阶}
+
+对 ODE，Euler 是一阶方法（全局误差 $O(h)$），Heun 是二阶方法（$O(h^2)$）\cite{hairer1993solving}。对 SDE，收敛阶分为两种\cite{kloeden1992numerical,higham2001algorithmic}：
+\begin{itemize}[leftmargin=*,itemsep=1pt]
+  \item \textbf{强收敛}（strong）：$\E|X_T^h-X_T|\le Ch^{\gamma}$，要求在同一条 Brownian 路径上轨迹逐条接近。EM 的一般强阶为 $\gamma=1/2$；扩散系数与状态无关（加性噪声）时，EM 与 Milstein 格式一致，强阶提高到 $1$。
+  \item \textbf{弱收敛}（weak）：$|\E f(X_T^h)-\E f(X_T)|\le Ch^{\beta}$，只要求分布接近。EM 的弱阶为 $\beta=1$。
+\end{itemize}
+生成模型只关心终点分布，因此弱收敛才是与样本质量直接相关的量。不过，固定噪声种子比较不同采样器时，看到的是强误差。
+
+\subsection{Fokker--Planck 方程与 Langevin dynamics}
+
+\Cref{eq:sde} 在 $\sigma_t$ 为常数时，边际密度 $p_t$ 满足 Fokker--Planck 方程\cite{pavliotis2014stochastic}
+\begin{equation}\label{eq:fp}
+  \partial_t p_t = -\nabla\cdot(u_t p_t) + \tfrac{\sigma^2}{2}\Delta p_t .
+\end{equation}
+取 $u=\frac{\sigma^2}{2}\nabla\log p$，利用 $p\nabla\log p=\nabla p$，右侧两项相消，$p$ 成为稳态分布。这就是 overdamped Langevin dynamics
+\begin{equation}\label{eq:langevin}
+  \dd X_t=\tfrac{\sigma^2}{2}\nabla\log p(X_t)\,\dd t+\sigma\,\dd W_t .
+\end{equation}
+其中 $\frac12$ 不可省略：省掉后漂移加倍，稳态变成 $p^2$ 归一化后的分布。用 EM 离散 \cref{eq:langevin} 得到的就是 unadjusted Langevin algorithm（ULA），它在有限步长下有偏\cite{roberts1996exponential,dalalyan2017theoretical,durmus2017nonasymptotic}。Score-based 生成模型\cite{song2019generative,song2021score}以及 SGLD\cite{welling2011bayesian}都建立在这一动力学之上。
+
+%=====================================================================
+\section{实现}\label{sec:impl}
+%=====================================================================
+
+\subsection{接口与关键实现}
+
+\texttt{lab1/core.py} 沿用 starter 的抽象：状态张量形状为 \texttt{(batch, dim)}，时间 \texttt{t} 为标量张量，系数返回 \texttt{(batch, dim)}。核心实现只有几行：
+
+\begin{lstlisting}
+class EulerMaruyamaSimulator(Simulator):
+    def step(self, xt, t, h):
+        z = torch.randn(xt.shape, generator=self.generator)
+        return (xt + h * self.sde.drift_coefficient(xt, t)
+                   + torch.sqrt(h) * self.sde.diffusion_coefficient(xt, t) * z)
+
+class LangevinSDE(SDE):
+    def drift_coefficient(self, xt, t):
+        return 0.5 * self.sigma ** 2 * self.density.score(xt)   # the 1/2 keeps p invariant
+    def diffusion_coefficient(self, xt, t):
+        return torch.full_like(xt, self.sigma)
+\end{lstlisting}
+
+在课程接口之外，我们做了三处工程上的改动：
+\begin{enumerate}[leftmargin=*,itemsep=1pt]
+  \item 模拟器接受独立的 \texttt{torch.Generator}，实验不依赖全局随机状态，多进程并行时每个任务都可以复现；
+  \item \texttt{GaussianMixture} 增加了解析 score $\nabla\log p(x)=\sum_k r_k(x)\Sigma_k^{-1}(\mu_k-x)$，其中 $r_k$ 是后验责任（responsibility），用来和 starter 的 \texttt{vmap(jacrev(log\_density))} 对照（\cref{sec:cost}）；
+  \item 增加 \texttt{HeunSimulator}、\texttt{GeometricBrownianMotion}（有闭式解的乘性噪声 SDE）和 \texttt{OUProcess.moments}（闭式均值与方差），作为收敛阶实验的参照。
+\end{enumerate}
+
+\subsection{单元测试}
+
+\Cref{tab:tests} 列出了 12 个测试。它们都检查闭式结论，而不是「看起来对」的图。
+
+\begin{table}[H]
+\centering\small
+\caption{单元测试（\texttt{pytest -q tests}，12 个全部通过，约 7 秒）}\label{tab:tests}
+\begin{tabularx}{\linewidth}{lX}
+\toprule
+测试 & 断言 \\
+\midrule
+\texttt{euler\_exact\_for\_constant\_velocity} & 常数速度 $v=2$，两步 Euler 终点精确为 2 \\
+\texttt{em\_with\_zero\_diffusion\_equals\_euler} & $\sigma\equiv0$ 时 EM 与 Euler 逐元素相等 \\
+\texttt{euler\_first\_order\_heun\_second\_order} & $\dot x=-2x$ 上步长减半，误差比分别为 $2\pm5\%$ 与 $4\pm5\%$ \\
+\texttt{trajectory\_shape} & 轨迹形状为 \texttt{(batch, nts, dim)}，首帧等于初值 \\
+\texttt{brownian\_variance\_is\_sigma2\_t} & $\Var[X_3]=\sigma^2\cdot3$，相对误差 $<5\%$ \\
+\texttt{ou\_moments\_match\_closed\_form} & OU 在 $t=2$ 的均值与方差符合闭式 \\
+\texttt{gaussian\_score\_autograd\_matches\_analytic} & 一般协方差高斯：autograd score $=-\Sigma^{-1}(x-\mu)$ \\
+\texttt{mixture\_score\_autograd\_matches\_analytic} & 5 峰 GMM：autograd 与解析 score 一致 \\
+\texttt{ou\_is\_langevin\_for\_its\_stationary\_gaussian} & $\N(0,\sigma^2/2\theta)$ 的 Langevin 漂移等于 $-\theta x$ \\
+\texttt{langevin\_preserves\_target} & 从目标分布出发运行 Langevin，MMD$^2<0.01$，权重 TV $<0.05$ \\
+\texttt{seeded\_mixture\_sampling\_has\_right\_weights} & 权重 $1{:}3$ 的混合，抽样比例为 $0.75\pm0.02$ \\
+\texttt{gbm\_exact\_solution\_has\_lognormal\_mean} & $\E[X_1]=e^{\mu}$（对数正态均值） \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+%=====================================================================
+\section{作业解答}\label{sec:answers}
+%=====================================================================
+
+\paragraph{Q1.1 Euler 与 Euler--Maruyama。} 实现见 \cref{eq:euler,eq:em}。$\sigma\equiv0$ 时两者相同，由测试 \texttt{em\_with\_zero\_diffusion\_equals\_euler} 保证。
+
+\paragraph{Q2.1 Brownian motion。} 漂移为 0，扩散系数为常数 $\sigma$。$X_t=\sigma W_t\sim\N(0,\sigma^2t)$：$\sigma$ 很大时轨迹剧烈振荡，终点分布很宽；$\sigma\to0$ 时轨迹退化为常数 0。改变 $\sigma$ 只改变纵轴尺度，因为 $\sigma W_t\overset{d}{=}W_{\sigma^2t}$（Brownian scaling）。
+
+\paragraph{Q2.2 OU 过程。} 漂移 $-\theta x$，扩散 $\sigma$。$\theta$ 小时回复力弱，轨迹近似布朗运动；$\theta$ 大时轨迹在约 $1/\theta$ 的时间内被拉回 0。解收敛到\emph{分布} $\N(0,D)$，其中 $D=\sigma^2/2\theta$，而不是一个点（$\sigma=0$ 时除外）。When $\theta$ goes up, we see faster convergence to a narrower distribution; when $\sigma$ goes up, we see a wider stationary distribution with the same forgetting rate.
+
+\paragraph{Q2.3（$D$ 网格）。} $D$ 相同时，按 $\sigma^2$ 重标时间之后，各列的分布演化相同，因为令 $s=\sigma^2t$ 可得 $\dd X=-\frac1{2D}X\,\dd s+\dd B_s$，方程只依赖 $D$。\Cref{fig:ou}(b) 是这一结论的定量版本。
+
+\paragraph{Q3.1 Langevin dynamics。} 漂移 $\frac{\sigma^2}{2}\nabla\log p$，扩散 $\sigma$。改变参数时：$\sigma$ 只改变时间尺度（\cref{fig:lconv}(b)）；固定步长时 $\sigma$ 越大，离散偏差越大（\cref{fig:ula}）；源分布或模态间距决定了能否在有限时间内找到全部模态，以及权重是否正确（\cref{fig:lconv}(c)、\cref{fig:meta}）。
+
+\paragraph{Q3.2 OU 是 Langevin dynamics。} 对 $p(x)=\frac{\sqrt\theta}{\sigma\sqrt\pi}\exp(-\theta x^2/\sigma^2)$，
+\[
+  \nabla\log p(x)=\frac{\dd}{\dd x}\Bigl(\log\frac{\sqrt\theta}{\sigma\sqrt\pi}-\frac{\theta x^2}{\sigma^2}\Bigr)=-\frac{2\theta}{\sigma^2}x .
+\]
+代入 \cref{eq:langevin}：$\frac{\sigma^2}{2}\cdot(-\frac{2\theta}{\sigma^2}x)=-\theta x$，扩散项同为 $\sigma\,\dd W_t$，所以两个 SDE 逐项相同。由此也可以反推出 OU 的稳态必为 $\N(0,\sigma^2/2\theta)$。数值上，autograd score 与闭式的最大差为 $2.4\times10^{-7}$；在相同噪声下，200 条 Langevin 与 OU 轨迹的最大差为 $4.8\times10^{-7}$（float32 舍入量级）。
+
+%=====================================================================
+\section{实验}\label{sec:exp}
+%=====================================================================
+
+所有实验由 \texttt{run\_experiments.py} 生成，每个任务写一份 JSON。\texttt{make\_figures.py} 汇总这些结果，作图并生成 \texttt{summary.json}。下文所有数字都来自该文件。度量方面，分布距离使用多带宽 RBF 核的无偏 MMD$^2$\cite{gretton2012kernel}；模态权重的误差使用最近模态占比与真实权重之间的全变差距离（total variation, TV）。
+
+%---------------------------------------------------------------------
+\subsection{Brownian motion：方差、二次变差与 $\sqrt h$}\label{sec:bm}
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\linewidth]{\figdir/fig01_brownian.pdf}
+  \caption{Brownian motion（$T=5$，500 步，每个 $\sigma$ 取 5000 条轨迹 $\times$ 3 个种子）。(a) 样本路径与 $\pm2\sigma\sqrt t$ 带；(b) 经验方差与 $\sigma^2t$（虚线）在 3 个数量级上重合；(c) 二次变差 $\sum_k(\Delta X_k)^2$ 落在恒等线上。}
+  \label{fig:bm}
+\end{figure}
+
+\Cref{fig:bm} 验证了 EM 对布朗运动的三条基本性质。$T=5$ 时，各 $\sigma$ 的经验方差与理论 $\sigma^2T$ 的相对误差都不超过 $0.5\%$（例如 $\sigma=4$：$79.60$ 对 $80$）。二次变差 $\sum(\Delta X)^2$ 在 $\sigma=1$ 时为 $4.998$，理论值 $5$。这一点对理解 Itô 积分很重要：$(\dd W)^2=\dd t$ 并不是一个形式记号，它在每条样本路径上都几乎必然成立。相邻增量的相关系数为 $8\times10^{-5}$，符合独立增量。
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=0.62\linewidth]{\figdir/fig10_noise_scaling_bug.pdf}
+  \caption{噪声项按 $\sqrt h$（正确）与按 $h$（常见 bug）缩放时，$\Var[X_1]$ 随步长的变化。真值为 1。}
+  \label{fig:bug}
+\end{figure}
+
+\Cref{fig:bug} 给出了把噪声项写成 $h\sigma z$ 的后果：$\Var[X_1]=n\cdot h^2=h$，随步长趋于 0 而消失。$h=1/3000$ 时方差只有 $3.3\times10^{-4}$，比真值小三个数量级。这种 bug 不会报错，轨迹只是「看起来很平滑」。按 $\sqrt h$ 缩放时，所有步长下的方差都在 $1\pm0.04$ 以内。
+
+\begin{takeaway}[（Brownian motion）]
+\begin{itemize}[leftmargin=*,itemsep=0pt]
+  \item $W_{t+h}-W_t\sim\N(0,h)$，所以 EM 的噪声项是 $\sqrt h\,\sigma z$。自查方法：打印单步增量的方差，应等于 $h\sigma^2$。
+  \item $(\dd W)^2=\dd t$ 是 Itô 公式中二阶项不消失的原因，也是 Fokker--Planck 方程中出现 $\frac{\sigma^2}{2}\Delta p$ 的原因。
+\end{itemize}
+\end{takeaway}
+
+%---------------------------------------------------------------------
+\subsection{OU 过程：弛豫、时间重标与数值稳定性}
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\linewidth]{\figdir/fig02_ou.pdf}
+  \caption{OU 过程。(a) $\theta=0.25$ 时 $\sigma\in\{0,0.5,2\}$ 的轨迹：$\sigma=0$ 收敛到点，$\sigma>0$ 收敛到分布。(b) notebook 的 $(\sigma,D)$ 网格，横轴为 $\sigma^2t$；同色曲线（$D$ 相同、$\sigma$ 不同）完全重合，并趋于水平线 $D$。(c) 在 notebook 的时长 $T=15/\sigma^2$ 下，$D=4$ 的方差 $7.03$ 尚未弛豫到 $D$，但与闭式 $\Var[X_T]=7.04$ 一致。}
+  \label{fig:ou}
+\end{figure}
+
+OU 过程的解为 $X_t=e^{-\theta t}x_0+\sigma\int_0^te^{-\theta(t-s)}\dd W_s$，因此（推导见\cref{app:ou}）
+\begin{equation}\label{eq:ouvar}
+  \Var[X_t]=e^{-2\theta t}\Var[x_0]+D\bigl(1-e^{-2\theta t}\bigr),\qquad D=\frac{\sigma^2}{2\theta}.
+\end{equation}
+\Cref{fig:ou}(b) 中，9 条曲线按 $D$ 分成三组，组内完全重合，这正是 Q2.3 的结论。\Cref{fig:ou}(c) 揭示了 notebook 实验设置中一个容易被忽略的细节：notebook 的初值是 $[-20,20]$ 上的均匀网格，$\Var[x_0]\approx133.4$，模拟时长 $T=15/\sigma^2$ 对应 $2\theta T=15/D$。$D=4$ 时 $e^{-3.75}\approx0.024$，残余项为 $0.024\times133.4\approx3.1$，所以终点方差是 $7.04$ 而不是 $4$。从 notebook 的直方图中得出「$D=4$ 时方差约为 4」是错误的。实测值 $7.03$ 与闭式解的差小于 $0.3\%$。
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=0.62\linewidth]{\figdir/fig04_ou_stability.pdf}
+  \caption{EM 在 OU（$\theta=\sigma=1$）上的离散稳态方差。点为 5 个种子的实测值，橙线为离散理论 $\sigma^2h/(1-(1-\theta h)^2)$，虚线为连续极限 $0.5$。$\theta h>2$ 时方差发散。}
+  \label{fig:stab}
+\end{figure}
+
+\Cref{fig:stab} 研究步长的影响。EM 递推 $X_{k+1}=(1-\theta h)X_k+\sigma\sqrt h\,z_k$ 的稳态方差满足 $V=(1-\theta h)^2V+\sigma^2h$，即
+\begin{equation}\label{eq:discvar}
+  V_h=\frac{\sigma^2h}{1-(1-\theta h)^2}=\frac{D}{1-\theta h/2}.
+\end{equation}
+实测与 \cref{eq:discvar} 在全部 8 个稳定点上吻合（$\theta h=1.95$ 时实测 $20.16$，理论 $20$）。$\theta h=2.05$ 与 $2.2$ 时方差分别达到 $6\times10^{9}$ 与 $2\times10^{32}$，这是因为 $|1-\theta h|>1$，线性递推失去稳定性。这一现象在生成模型中有直接对应：漂移场的 Lipschitz 常数在 $t\to1$ 附近可能很大（score 的尺度约为 $1/\beta_t$），步长必须相应缩小，或者改用对刚性（stiffness）更稳健的格式。
+
+\begin{takeaway}[（OU）]
+\begin{itemize}[leftmargin=*,itemsep=0pt]
+  \item OU 的稳态方差为 $\sigma^2/2\theta$，弛豫时间约为 $1/(2\theta)$（方差）或 $1/\theta$（均值）。
+  \item 显式 EM 的稳定条件是 $0<\theta h<2$，离散稳态方差为 $D/(1-\theta h/2)$。步长决定的不只是精度，还有稳定性。
+  \item 仅凭图像判断是否「到达稳态」并不可靠，应当用 \cref{eq:ouvar} 算出残余项。
+\end{itemize}
+\end{takeaway}
+
+%---------------------------------------------------------------------
+\subsection{收敛阶：ODE 与 SDE}
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\linewidth]{\figdir/fig03_orders.pdf}
+  \caption{收敛阶。(a) $\dot x=-2x$ 上 Euler 与 Heun 的终点误差，斜率分别为 1 与 2。(b) GBM $\dd X=2X\dd t+X\dd W$：强误差斜率 $0.55$，弱误差斜率 $0.90$。(c) OU（加性噪声）：强、弱误差斜率均约为 $1.04$。误差条为 5 个种子的标准差。}
+  \label{fig:orders}
+\end{figure}
+
+为了测量强误差，需要在同一条 Brownian 路径上比较不同步长的解。我们先生成 $2^{12}$ 个细网格增量，再把它们分组求和，得到粗网格的增量。GBM 有闭式解 $X_T=x_0\exp((\mu-\sigma^2/2)T+\sigma W_T)$；OU 用 $h=2^{-12}$ 的 EM 解作参照。弱误差用耦合差 $|\E[X_T^h-X_T^{\text{ref}}]|$ 估计。最初我们直接比较 $\E[X_T^h]$ 与闭式均值，但 GBM 终点的标准差约为 72，5000 条样本的蒙特卡洛误差约为 1，完全淹没了 $O(h)$ 的偏差；改用耦合估计后方差大幅降低。
+
+\Cref{fig:orders} 的回归斜率为：GBM 强阶 $0.546$、弱阶 $0.901$，OU 强阶 $1.039$、弱阶 $1.034$，与理论值 $1/2$、$1$、$1$、$1$ 一致。GBM 弱阶略低于 1，是因为最粗的两个步长尚未进入渐近区。OU 强阶为 1 的原因是：加性噪声下 Milstein 修正项 $\frac12\sigma\sigma'((\Delta W)^2-h)$ 恒为零，EM 与 Milstein 一致。
+
+\begin{takeaway}[（收敛阶）]
+\begin{itemize}[leftmargin=*,itemsep=0pt]
+  \item EM：强阶 $1/2$、弱阶 $1$；加性噪声时强阶为 $1$。生成模型关心弱误差，固定种子比较样本时看到的是强误差。
+  \item 测量收敛阶需要「耦合」：同一路径、细网格增量求和。弱误差要用耦合差来估计，否则蒙特卡洛噪声会掩盖偏差。
+  \item 比较积分器时，横轴应当是网络评估次数（NFE），因为 Heun 每步要算两次漂移。
+\end{itemize}
+\end{takeaway}
+
+%---------------------------------------------------------------------
+\subsection{Langevin dynamics：混合、时间重标与离散偏差}
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\linewidth]{\figdir/fig05_langevin_snapshots.pdf}
+  \caption{Notebook 设置下的 Langevin 动力学：5 峰 GMM，源分布 $\N(0,20I)$，$h=0.005$。上排 $\sigma=0.6$（notebook 默认值），$t=5$ 时样本才刚刚进入各个模态；下排 $\sigma=2$，$t=0.5$ 时已基本收敛。}
+  \label{fig:lsnap}
+\end{figure}
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\linewidth]{\figdir/fig06_langevin_convergence.pdf}
+  \caption{Langevin 收敛（5 个种子，2000 个样本）。(a) 按真实时间画的 MMD$^2$；(b) 按 $\sigma^2t$ 画时，5 条曲线重合；(c) 模态占比与真实权重的 TV 在 $0.16$ 处停滞。}
+  \label{fig:lconv}
+\end{figure}
+
+\Cref{fig:lsnap,fig:lconv} 给出三点观察。
+
+\textbf{时间重标。}令 $s=\sigma^2t$，\cref{eq:langevin} 变为 $\dd X=\frac12\nabla\log p\,\dd s+\dd B_s$，与 $\sigma$ 无关。因此在步长足够小时（这里 $\sigma^2h\le0.045$），不同 $\sigma$ 的曲线在 $\sigma^2t$ 轴上重合，见 \cref{fig:lconv}(b)。notebook 默认的 $\sigma=0.6$、$T=5$ 只对应 $\sigma^2T=1.8$ 的有效时间，此时 MMD$^2$ 仍为 $0.142$；$\sigma=2$ 时降到 $0.076$。
+
+\textbf{模态权重停滞。}即使 $\sigma=3$，模态占比的 TV 也停在 $0.16$，MMD$^2$ 停在 $0.075$。这不是步长偏差（\cref{fig:ula} 中同样步长下偏差极小），而是\emph{亚稳态}（metastability）：5 个模态相距约 $10$，标准差只有 $0.75$，样本在源分布中落入哪个吸引域，基本就决定了最终停在哪个模态。各模态的样本比例反映的是源分布在各吸引域上的质量，而不是目标权重。
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=0.62\linewidth]{\figdir/fig07_ula_bias.pdf}
+  \caption{ULA 的离散化偏差：从目标分布出发，以 $\sigma=1$ 运行到 $\sigma^2T=40$，测量各模态内样本的 RMS 半径。橙线为单峰高斯的闭式解。}
+  \label{fig:ula}
+\end{figure}
+
+\textbf{离散偏差。}对 $\N(0,s^2)$，ULA 的递推为 $X_{k+1}=(1-\frac{\sigma^2h}{2s^2})X_k+\sigma\sqrt hz$，稳态方差为（\cref{app:ula}）
+\begin{equation}\label{eq:ula}
+  V_h=\frac{s^2}{1-h\sigma^2/(4s^2)} .
+\end{equation}
+\Cref{fig:ula} 中，模态内 RMS 从 $h=0.005$ 时的 $0.733$ 增大到 $h=0.8$ 时的 $0.919$，与 \cref{eq:ula} 的 $0.751\to0.934$ 一致。实测值系统性地低约 $0.015$，原因是「最近模态」的划分截断了分布的尾部。这是 ULA 有偏的最小可解释例子。要消除偏差，需要加入 Metropolis 校正（MALA），或者让步长趋于 0\cite{roberts1996exponential,durmus2017nonasymptotic}。
+
+%---------------------------------------------------------------------
+\subsection{亚稳态与 Kramers 定律}
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\linewidth]{\figdir/fig08_metastability.pdf}
+  \caption{双峰 $\frac12\N((-a,0),I)+\frac12\N((a,0),I)$，所有样本从左峰出发（$\sigma=1$，$h=0.02$，$T=400$，3 个种子）。(a) 右峰占比随时间的变化；(b) 逃逸时间 $\tau=1/k$ 与 $a^2$ 的关系，拟合斜率 $0.47$，Kramers 预测 $0.5$。}
+  \label{fig:meta}
+\end{figure}
+
+为了把上一节的观察变成可检验的定律，我们构造了一个可控的双峰实验。对于对称的两态跳跃过程，右峰占比满足 $f(t)=\frac12(1-e^{-2kt})$，由此可以拟合出跳跃率 $k$。Kramers 定律\cite{kramers1940brownian}指出，在势能 $U=-\log p$ 中，overdamped 动力学的逃逸率为 $k\propto e^{-\Delta U/T_{\mathrm{eff}}}$。对于 \cref{eq:langevin}，$T_{\mathrm{eff}}=1$（\cref{app:kramers}），势垒 $\Delta U\approx a^2/2-\log2$，因此 $\log\tau$ 关于 $a^2$ 的斜率应为 $1/2$。
+
+\Cref{fig:meta}(b) 的拟合斜率为 $0.466$。逃逸时间从 $a=1$ 时的 $6.0$ 增长到 $a=3$ 时的 $269$，增长了 45 倍。斜率略小于 $0.5$，可以由 Kramers 前因子 $\sqrt{U''(\min)|U''(\text{saddle})|}$ 随 $a$ 缓慢增大来解释：鞍点曲率为 $|U''(0)|=a^2-1$。
+
+这个实验对生成模型有直接的启示。若只学习数据分布的 score，再用单条 Langevin 链采样，那么当数据有分离的模态时，混合时间按势垒的指数增长，模态权重会被初始化「冻结」。Song 和 Ermon\cite{song2019generative}提出用多个噪声尺度做退火 Langevin，正是为了绕开这个问题：大噪声下各模态连成一片，势垒消失。Diffusion 与 flow 模型进一步把「退火」变成一条连续的概率路径 $p_t$\cite{song2021score,lipman2023flow}，在每个 $t$ 上只需要沿着已经平滑过的分布移动。
+
+\begin{takeaway}[（Langevin 与多峰）]
+\begin{itemize}[leftmargin=*,itemsep=0pt]
+  \item Langevin 漂移中的 $\frac12$ 来自 Fokker--Planck 的 $\frac{\sigma^2}{2}\Delta p$；$\sigma$ 只是时间尺度。
+  \item ULA 有 $O(h)$ 的偏差：高斯情形下 $V_h=s^2/(1-h\sigma^2/4s^2)$。MALA 可以消除这一偏差。
+  \item 多峰分布上的混合时间约为 $e^{\Delta U}$（Kramers）。这是 score-based 模型需要噪声退火、diffusion 需要概率路径的根本动机。
+\end{itemize}
+\end{takeaway}
+
+%---------------------------------------------------------------------
+\subsection{工程：score 的计算成本}\label{sec:cost}
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=0.6\linewidth]{\figdir/fig09_score_cost.pdf}
+  \caption{5 峰 GMM 的 score：starter 的 \texttt{vmap(jacrev(log\_density))} 对比解析式（单线程 CPU）。}
+  \label{fig:cost}
+\end{figure}
+
+starter 用 \texttt{torch.func} 的 \texttt{vmap(jacrev(\dots))} 对任意 \texttt{log\_density} 求 score，通用但较慢。\Cref{fig:cost} 显示，在 batch 为 100、1000、10000 时，解析式分别快 $3.8$、$2.6$、$3.3$ 倍，最大绝对误差为 $10^{-4}$ 到 $5\times10^{-4}$（float32）。在长时间的 Langevin 实验中，score 调用次数达到 $10^4$ 到 $10^5$ 量级，所以全部扩展实验都使用解析 score，并由单元测试保证它与 autograd 一致。真实的生成模型中，score 或速度由网络直接输出，不需要再对网络求导。这正是 score matching\cite{hyvarinen2005estimation,vincent2011connection}与 flow matching 回归目标的价值所在：训练出的网络直接输出向量场，采样时只需前向计算。
+
+%=====================================================================
+\section{讨论：从 Lab 1 到生成模型}
+%=====================================================================
+
+\paragraph{采样器正确性先于网络。}后续 Lab 中，采样质量同时取决于网络误差和离散化误差。本文的测试和实验说明，后者可以在不训练网络的情况下单独验证：常数速度场上 Euler 精确、加性噪声上 EM 为一阶、OU 的离散方差有闭式解。出问题时应先排除积分器，再看损失曲线。
+
+\paragraph{SDE 采样与 ODE 采样。}Fokker--Planck 方程说明，给 flow 的漂移加上 $\frac{\sigma_t^2}{2}\nabla\log p_t$，再加 $\sigma_t\dd W_t$，边际分布保持不变\cite{song2021score,holderrieth2025intro}。Lab 1 的 Langevin 正是这个结论在 $u=0$、$p_t\equiv p$ 时的特例。
+
+\paragraph{局限。}(1) 所有实验都在 1 到 2 维中进行，高维下 MMD 的带宽选择和 Kramers 前因子都会变化；(2) 收敛阶实验的 OU 参照解本身有 $O(2^{-12})$ 的误差，因此最细步长处的斜率略有低估；(3) notebook 中可选的动画单元需要 \texttt{celluloid} 与 \texttt{ffmpeg}，本文没有运行。
+
+%=====================================================================
+\section{复现}
+%=====================================================================
+\begin{lstlisting}[language=bash]
+cd solutions/iap2026/lab1-odes-sdes
+python -m pytest -q tests          # 12 passed
+python build_notebook.py           # build + execute lab_one_solution.ipynb
+python run_experiments.py          # 120 jobs, 8 processes, ~5 min
+python make_figures.py             # figures + artifacts/summary.json
+cd ../../../reports/lab1 && latexmk -xelatex lab1_report.tex
+\end{lstlisting}
+环境：Python 3.12，PyTorch 2.6.0（CPU），8 核 CPU。每个任务使用独立的 \texttt{torch.Generator} 种子，每个进程单线程。
+
+\appendix
+\section{推导}
+
+\subsection{OU 的矩}\label{app:ou}
+令 $Y_t=e^{\theta t}X_t$，由 Itô 公式得 $\dd Y_t=\sigma e^{\theta t}\dd W_t$，因此 $X_t=e^{-\theta t}x_0+\sigma\int_0^te^{-\theta(t-s)}\dd W_s$。由 Itô 等距，$\Var\bigl[\int_0^te^{-\theta(t-s)}\dd W_s\bigr]=\int_0^te^{-2\theta(t-s)}\dd s=\frac{1-e^{-2\theta t}}{2\theta}$。当 $x_0$ 随机且与 $W$ 独立时，得到 \cref{eq:ouvar}。
+
+\subsection{ULA 在高斯上的稳态}\label{app:ula}
+令 $a=\sigma^2h/(2s^2)$，递推 $X_{k+1}=(1-a)X_k+\sigma\sqrt hz_k$ 的稳态方差满足 $V=(1-a)^2V+\sigma^2h$，所以 $V=\sigma^2h/(a(2-a))=2s^2/(2-a)=s^2/(1-a/2)$，即 \cref{eq:ula}。稳定条件为 $0<a<2$，即 $h<4s^2/\sigma^2$。
+
+\subsection{Kramers 标度}\label{app:kramers}
+令 $\tau=\sigma^2t/2$，\cref{eq:langevin} 变为 $\dd X=-\nabla U\,\dd\tau+\sqrt2\,\dd B_\tau$，其中 $U=-\log p$，等效温度为 1。Kramers 公式给出 $k_\tau\approx\frac{\sqrt{U''(x_{\min})|U''(x_s)|}}{2\pi}e^{-\Delta U}$。对等权双峰 $\N(\pm a,1)$，$\Delta U=U(0)-U(-a)=\frac{a^2}2-\log2+\log(1+e^{-2a^2})$，所以 $\log(1/k)\approx\frac{a^2}{2}+\text{const}-\frac12\log(a^2-1)$。最后一项使拟合斜率略小于 $1/2$。
+
+\bibliographystyle{IEEEtran}
+\bibliography{../references}
+
+\end{document}

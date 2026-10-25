@@ -20,6 +20,13 @@
 - [x] 离散：步数对比相邻违规率
 - [x] 数字已写回 [README](README.md)、[PORTFOLIO](interview/PORTFOLIO.md)、题库和笔记
 
+## Lab 1（[实现](solutions/iap2026/lab1-odes-sdes/README.md)）
+
+- [x] `lab1` 包：Euler / Heun / EM、Brownian、OU、GBM、高斯混合解析 score、Langevin；12 个测试
+- [x] 官方 notebook 填空并执行（`lab_one_solution.ipynb`，中文问答）
+- [x] 120 个实验任务、10 张图：收敛阶、稳定域、Langevin 收敛、ULA 偏差、Kramers 亚稳态、score 成本
+- [x] [Lab 1 报告](reports/lab1/lab1_report.pdf)与[面试向综述](reports/survey/survey.pdf)（LaTeX，69 篇引用）
+
 ## 面试出口
 
 - [x] [作品集](interview/PORTFOLIO.md)：六个故事，每个包括 20 秒版、STAR、配图和「不能推出」
@@ -28,7 +35,7 @@
 
 ## 还没做
 
-- [ ] 官方 notebook：Lab 1 的 Langevin，Lab 2 单独训练的 score 网络，Lab 3 的 MNIST、VAE、DiT
+- [ ] 官方 notebook：Lab 2 单独训练的 score 网络，Lab 3 的 MNIST、VAE、DiT
 - [ ] 余弦 schedule 的优势在调整时间网格后是否还在
 - [ ] 128 步时 SDE 略差于 ODE 的原因（对 score 换算做消融）
 - [ ] 离散实验换成带注意力的后验网络

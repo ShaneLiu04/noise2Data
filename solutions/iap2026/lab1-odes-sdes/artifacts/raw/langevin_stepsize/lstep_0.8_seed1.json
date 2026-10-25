@@ -1,0 +1,1 @@
+{"h": 0.8, "within_mode_rms": 0.9289306402206421, "theory_rms": 0.9342616483545747, "true_rms": 0.75, "mmd": 0.005473017692565918, "occ_tv": 0.009000003337860107, "job": {"family": "langevin_stepsize", "h": 0.8, "seed": 1, "name": "lstep_0.8_seed1"}, "wall_seconds": 1.4633734999224544}

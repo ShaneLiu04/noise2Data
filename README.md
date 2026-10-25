@@ -23,6 +23,30 @@
 
 这些都是二维或小维度玩具上的结果，能迁移的只有方向，不能迁移绝对值。每条的「不能推出」写在 [toy suite README](solutions/iap2026/toy-suite/README.md) 的最后一节。
 
+## Lab 1：ODE / SDE 与 Langevin
+
+[Lab 1 实现](solutions/iap2026/lab1-odes-sdes/README.md)包括 12 个测试、一份已执行的 notebook 和 120 个实验任务，另有一份 [14 页报告](reports/lab1/lab1_report.pdf)。
+
+![orders](solutions/iap2026/lab1-odes-sdes/artifacts/figures/fig03_orders.png)
+
+| 结论 | 数字 |
+| --- | --- |
+| EM 的 strong 阶取决于噪声类型 | GBM（乘性）strong 0.546、weak 0.90；OU（加性）strong 1.04 |
+| 显式 EM 有稳定边界 | OU 在 `θh=1.95` 时方差 20.16（理论 20），`θh=2.05` 时 6e9 |
+| 未修正的 Langevin（ULA）有偏，跑多久都不消失 | 模式内 RMS 从 0.733 升到 0.919，理论 0.751 到 0.934 |
+| Langevin 跨模式慢 | 逃逸时间从 6.0 到 269，`log τ`–`a²` 斜率 0.466，Kramers 理论 0.5 |
+
+![meta](solutions/iap2026/lab1-odes-sdes/artifacts/figures/fig08_metastability.png)
+
+## 两份 LaTeX 报告
+
+| 报告 | 内容 |
+| --- | --- |
+| [Lab 1 报告](reports/lab1/lab1_report.pdf) | 中文，ctexart，14 页：实现、问答、10 张图逐图讲解、附录推导 |
+| [面试向知识综述](reports/survey/survey.pdf) | IEEE Transactions 双栏，8 页，69 篇引用：从 SDE、flow matching、score、CFG、潜空间、快速采样、离散生成、评测到工程排错，附高频问答和静默 bug 表 |
+
+源文件和编译方法见 [`reports/`](reports/README.md)。
+
 ## 开口的五句
 
 推导在笔记里，口算在 [公式卡](interview/FORMULAS.md)。
@@ -51,7 +75,7 @@ OU 的稳态方差是 `σ²/(2θ)`。600×1000 的 RGB 图是 1,800,000 维，�
 
 ```bash
 python notes/check_notes.py
-python -m pytest -q experiments/checks solutions/iap2026/toy-suite/tests
+python -m pytest -q experiments/checks solutions/iap2026/toy-suite/tests solutions/iap2026/lab1-odes-sdes/tests
 cd solutions/iap2026/toy-suite
 python run_experiments.py          # 约 20 分钟，8 进程
 python make_figures.py
@@ -65,6 +89,8 @@ Windows 上可以直接运行 `scripts/run-all-tests.ps1` 和 `scripts/check-rep
 | --- | --- |
 | 作品集、白板代码、系统设计、模拟面试、题库 | [`interview/`](interview/README.md) |
 | 实现、实验、图、原始数字 | [`solutions/iap2026/toy-suite/`](solutions/iap2026/toy-suite/README.md) |
+| Lab 1 实现与实验 | [`solutions/iap2026/lab1-odes-sdes/`](solutions/iap2026/lab1-odes-sdes/README.md) |
+| LaTeX 报告与综述 | [`reports/`](reports/README.md) |
 | 每讲的推导 | [`notes/`](notes/README.md)，L1 到 L5 |
 | 官方 starter | [`assignments/`](assignments/README.md) |
 | 幻灯片 | [`slides/iap2026/`](slides/iap2026/) |

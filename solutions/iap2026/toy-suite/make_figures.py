@@ -37,10 +37,15 @@ def fmt(values: list[float], digits: int = 3) -> str:
     return f"{m:.{digits}f} ± {s:.{digits}f}"
 
 
+SURVEY_FIG = ROOT.parents[2] / "reports" / "survey" / "figures"
+
+
 def save(fig, name: str) -> None:
     FIG.mkdir(parents=True, exist_ok=True)
+    SURVEY_FIG.mkdir(parents=True, exist_ok=True)
     fig.tight_layout()
     fig.savefig(FIG / name)
+    fig.savefig(SURVEY_FIG / ("toy_" + name.replace(".png", ".pdf")))
     plt.close(fig)
 
 

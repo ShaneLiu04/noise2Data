@@ -5,7 +5,7 @@
 | 目录 | 内容 | 状态 |
 | --- | --- | --- |
 | [toy-suite](iap2026/toy-suite/README.md) | 从头写的 flow matching 库 `fmlab`、21 个测试、37 个多种子实验、7 张图 | 完成，3 个种子 |
-| [lab1-odes-sdes](iap2026/lab1-odes-sdes/README.md) | Lab 1 的对照：哪些要求已经由 toy suite 验证 | toy 已覆盖，notebook 未做 |
+| [lab1-odes-sdes](iap2026/lab1-odes-sdes/README.md) | Lab 1 实现 `lab1/`、12 个测试、已执行 notebook、120 个实验、10 张图、LaTeX 报告 | 完成 |
 | [lab2-flow-score](iap2026/lab2-flow-score/README.md) | 同上，Lab 2 | toy 已覆盖，notebook 未做 |
 | [lab3-dit-vae](iap2026/lab3-dit-vae/README.md) | 同上，Lab 3 | CFG 和潜空间的方向已覆盖；DiT、VAE、MNIST 未做 |
 

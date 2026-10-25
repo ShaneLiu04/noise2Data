@@ -1,0 +1,427 @@
+% !TEX program = xelatex
+\documentclass[journal,10pt]{IEEEtran}
+\usepackage[fontset=windows,scheme=plain]{ctex}
+\setmainfont{texgyretermes}[Extension=.otf,UprightFont=*-regular,BoldFont=*-bold,ItalicFont=*-italic,BoldItalicFont=*-bolditalic]
+\setsansfont{texgyreheros}[Extension=.otf,UprightFont=*-regular,BoldFont=*-bold,ItalicFont=*-italic,BoldItalicFont=*-bolditalic]
+\setmonofont{texgyrecursor}[Extension=.otf,UprightFont=*-regular,BoldFont=*-bold,ItalicFont=*-italic,BoldItalicFont=*-bolditalic]
+\usepackage{amsmath,amssymb,amsthm,mathtools,bm}
+\usepackage{graphicx}
+\usepackage{booktabs,multirow,makecell,array,tabularx}
+\usepackage{xcolor}
+\usepackage[most]{tcolorbox}
+\usepackage{enumitem}
+\usepackage[hidelinks]{hyperref}
+\usepackage{cite}
+\usepackage{balance}
+
+\setlength{\emergencystretch}{2em}
+\linespread{1.08}
+\setlist{leftmargin=*,itemsep=1pt,topsep=2pt}
+
+\newtheorem{proposition}{命题}
+\newtheorem{definition}{定义}
+
+\newcommand{\E}{\mathbb{E}}
+\newcommand{\Var}{\mathrm{Var}}
+\newcommand{\N}{\mathcal{N}}
+\newcommand{\dd}{\mathrm{d}}
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\pdata}{p_{\mathrm{data}}}
+
+\newtcolorbox{iqbox}[1]{enhanced,breakable,colback=gray!4,colframe=black!55,boxrule=0.4pt,arc=1pt,
+  left=3pt,right=3pt,top=2pt,bottom=2pt,fonttitle=\bfseries\footnotesize,title={#1},fontupper=\footnotesize}
+
+\begin{document}
+
+\title{面向求职面试的 Flow Matching 与扩散生成模型：\\从随机微分方程到工程系统的知识体系综述}
+
+\author{ShaneLiu04%
+\thanks{ShaneLiu04，GitHub: \url{https://github.com/ShaneLiu04}。本文全部实验代码与原始指标见 \url{https://gitee.com/liu-xingyan04/mit-6s184}。本文基于 MIT 6.S184（IAP 2026）课程材料整理，与 MIT 及课程团队无隶属关系。}}
+
+\markboth{面向面试的生成模型知识综述}{ShaneLiu04}
+
+\maketitle
+
+\begin{abstract}
+扩散模型（diffusion models）与 flow matching 已成为图像、视频、语音和分子生成的主流范式，也是机器学习算法岗、多模态岗和推理系统岗面试中最常被深挖的方向之一。现有综述大多按方法的时间线组织，难以直接回答面试中「请当场推导」「这个系数错了会怎样」「如何把延迟降一半」这类问题。本文以 MIT 6.S184 的统一框架为主线，从面试能力的四个维度重新组织这一领域的知识：数学推导、工程实现、系统设计与研究判断。我们首先用随机微分方程、连续性方程和 Fokker--Planck 方程统一 flow 与 diffusion，给出条件流匹配、score matching、无分类器引导（CFG）、潜空间建模与离散流匹配的核心推导和参数化换算；随后系统梳理快速采样、蒸馏、评测与训练工程的关键方法。与一般综述不同，本文的每个核心论断都配有从头实现、多随机种子的可复现实验，共 157 个任务，用来给出可在面试中引用的定量证据。例如：显式 Euler--Maruyama 在 OU 过程上 $\theta h>2$ 时发散；SDE 漂移中漏掉 $\tfrac12$ 会使样本距离增大 3.4 倍；训练时不丢弃标签会使 CFG 在 $w=2$ 时的条件分布距离恶化 4.6 倍；多峰分布上 Langevin 链的逃逸时间服从 Kramers 定律，实测斜率为 0.47，理论值为 0.5。最后，我们总结了高频面试问题的「追问链」、常见错误回答，以及开放的研究问题。
+\end{abstract}
+
+\begin{IEEEkeywords}
+Flow matching，扩散模型，随机微分方程，score matching，无分类器引导，潜空间扩散，离散扩散，快速采样，面试
+\end{IEEEkeywords}
+
+%=====================================================================
+\section{引言}
+%=====================================================================
+
+\IEEEPARstart{生}{成}模型的目标是从有限样本中学习数据分布 $\pdata$，并能高效地从中采样。自 DDPM\cite{ho2020denoising}与 score-based SDE\cite{song2021score}以来，以「从噪声逐步变换到数据」为核心思想的方法相继出现：DDIM\cite{song2021denoising}、EDM\cite{karras2022elucidating}、flow matching\cite{lipman2023flow}、rectified flow\cite{liu2023flow}与 stochastic interpolants\cite{albergo2023building,albergo2023stochastic}。在工程上，它们支撑了 Stable Diffusion\cite{rombach2022high}、SD3\cite{esser2024scaling}和 Movie Gen\cite{polyak2024movie}等系统。
+
+这些方法的记号和时间方向各不相同，例如 DDPM 中 $t=0$ 是数据，本课程中 $t=1$ 是数据。这给面试准备带来两个困难：其一，同一个问题（如「$\varepsilon$-预测与速度预测的关系」）在不同论文的记号下答案看起来不同；其二，面试官往往不满足于定义，而是沿着一条「追问链」深入，例如「为什么回归条件速度就够了」「采样时把 $\sqrt h$ 写成 $h$ 会怎样」「CFG 让成本翻倍，怎么办」。回答这些问题，需要的是统一的框架和可以亲手验证的证据。
+
+本文按以下方式组织知识：
+\begin{enumerate}
+  \item \textbf{统一框架}（\S\ref{sec:math}--\S\ref{sec:score}）。以 MIT 6.S184\cite{holderrieth2025intro}的约定（$t=0$ 为噪声、$t=1$ 为数据）统一 ODE 与 SDE 两种采样方式，给出 flow 与 diffusion 各种参数化之间的换算表（表~\ref{tab:param}）。
+  \item \textbf{按面试维度展开}（\S\ref{sec:cond}--\S\ref{sec:eval}）。每一节都给出「必须能推导的式子」「工程上的坑」和「可以引用的实验」。
+  \item \textbf{可复现的证据}。我们从头实现了一个小型 flow matching 库和 Lab 1 的模拟器，在 CPU 上运行了 157 个多种子实验（\S\ref{sec:exp-setup}）。本文所有带「实测」字样的数字都来自这些实验。
+  \item \textbf{面试能力模型}（\S\ref{sec:interview}）。总结高频问题、典型错误回答和开放问题。
+\end{enumerate}
+
+%=====================================================================
+\section{实验设置}\label{sec:exp-setup}
+%=====================================================================
+
+为了让每个结论都可以检验，我们实现了两个代码库：(i) Lab 1 模拟器，包括 Euler、Heun、Euler--Maruyama（EM）以及 Brownian、OU、GBM 与 Langevin SDE，共 120 个任务，5 个种子；(ii) \texttt{fmlab} 玩具库，包括 Gaussian 概率路径、条件流匹配训练、ODE/SDE 采样、CFG 与 masked 离散流，在二维棋盘、八高斯环、嵌入 $\R^{64}$ 的低维数据和长度 8 的离散链上运行 37 个任务，3 个种子。连续数据的分布距离使用 sliced Wasserstein-2（SW2）和多带宽 RBF 核的 MMD$^2$\cite{gretton2012kernel}；数据自身的 SW2 底噪约为 0.037。所有实验均在 8 核 CPU 上以 8 个进程并行，单线程 PyTorch，每个任务使用独立的随机数生成器。实验只能说明\emph{方向与机制}，不能外推到图像模型的绝对数值；这一点在面试中必须主动说明。
+
+%=====================================================================
+\section{数学基础：从轨迹到分布}\label{sec:math}
+%=====================================================================
+
+\subsection{ODE、SDE 与数值积分}
+
+向量场 $u_t(x)$ 定义了流 $\psi_t$：$\frac{\dd}{\dd t}\psi_t(x_0)=u_t(\psi_t(x_0))$。加入 Brownian 噪声，得到 Itô SDE
+\begin{equation}\label{eq:sde}
+  \dd X_t=u_t(X_t)\,\dd t+\sigma_t\,\dd W_t .
+\end{equation}
+EM 离散为 $X_{t+h}=X_t+hu_t(X_t)+\sigma_t\sqrt h\,z$，$z\sim\N(0,I)$。关于数值积分，面试中最常考三个事实\cite{kloeden1992numerical,higham2001algorithmic,hairer1993solving}：
+
+\begin{itemize}
+  \item \textbf{收敛阶。}Euler 为一阶、Heun 为二阶；EM 的强阶为 $\tfrac12$、弱阶为 1，加性噪声时强阶为 1。实测（图~\ref{fig:orders}）：步长减半时，Euler 与 Heun 的误差分别缩小为原来的 $1/2.01$ 与 $1/4.05$；GBM 的强阶为 0.55，OU 的强阶为 1.04。
+  \item \textbf{稳定性。}在 $\dot x=-\theta x$ 上，显式 Euler 要求 $|1-\theta h|<1$，即 $\theta h<2$。实测 EM 在 OU 上，$\theta h=1.95$ 时稳态方差为 20.2（理论值 20），$\theta h=2.05$ 时发散到 $6\times10^9$。在扩散模型中，score 的尺度在端点附近约为 $1/\beta_t$，同样会使问题变得刚性（stiff）。
+  \item \textbf{噪声尺度。}$W_{t+h}-W_t\sim\N(0,h)$，所以噪声项是 $\sqrt h$ 而不是 $h$。把 $\sqrt h$ 写成 $h$ 时，布朗运动在 $t=1$ 的方差从 1 变为 $h$，实测 $h=1/3000$ 时仅为 $3.3\times10^{-4}$。
+\end{itemize}
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\linewidth]{figures/fig03_orders.pdf}
+\caption{收敛阶（Lab 1 实验，5 个种子）。(a) ODE 上 Euler 与 Heun 的误差斜率分别为 1 与 2；(b) 乘性噪声 GBM 上 EM 的强阶为 0.55、弱阶约为 1；(c) 加性噪声 OU 上强阶与弱阶均约为 1。}
+\label{fig:orders}
+\end{figure}
+
+\subsection{连续性方程与 Fokker--Planck 方程}
+
+若 $X_0\sim p_0$ 沿 ODE 演化，则边际密度满足连续性方程 $\partial_tp_t=-\nabla\cdot(p_tu_t)$；对于 SDE \eqref{eq:sde}，则满足 Fokker--Planck 方程\cite{pavliotis2014stochastic}
+\begin{equation}\label{eq:fp}
+  \partial_tp_t=-\nabla\cdot(p_tu_t)+\tfrac{\sigma_t^2}{2}\Delta p_t .
+\end{equation}
+\textbf{面试的核心命题}是「SDE 扩展」：若 ODE 的速度场 $u_t$ 生成概率路径 $p_t$，那么对任意 $\sigma_t\ge0$，
+\begin{equation}\label{eq:sde-ext}
+  \dd X_t=\Bigl[u_t(X_t)+\tfrac{\sigma_t^2}{2}\nabla\log p_t(X_t)\Bigr]\dd t+\sigma_t\,\dd W_t
+\end{equation}
+生成同一条概率路径。证明只需把 $p_t\nabla\log p_t=\nabla p_t$ 代入 \eqref{eq:fp}：新增的漂移项与扩散项相互抵消。$u\equiv0$、$p_t\equiv p$ 时，它退化为 Langevin dynamics $\dd X=\tfrac{\sigma^2}{2}\nabla\log p\,\dd t+\sigma\,\dd W$\cite{roberts1996exponential}。
+
+\subsection{Langevin 采样的两个局限}
+
+\textbf{离散偏差。}EM 离散 Langevin 得到 ULA，它在有限步长下有偏\cite{durmus2017nonasymptotic,dalalyan2017theoretical}。对 $\N(0,s^2)$，稳态方差为 $s^2/(1-h\sigma^2/4s^2)$。实测模态内 RMS 从 $h=0.005$ 时的 0.733 增大到 $h=0.8$ 时的 0.919（理论值 0.934），见图~\ref{fig:langevin}(b)。
+
+\textbf{亚稳态。}多峰分布上，跨峰时间按势垒高度指数增长，即 Kramers 定律\cite{kramers1940brownian}。在双峰 $\tfrac12\N(\pm a,I)$ 上，理论预测 $\log\tau$ 对 $a^2$ 的斜率为 $\tfrac12$，实测为 0.47；$a$ 从 1 增大到 3 时，逃逸时间增长 45 倍（图~\ref{fig:langevin}(a)）。在 notebook 的 5 峰例子中，即使 $\sigma=3$，模态权重的 TV 也停在 0.16，说明权重由初始化「冻结」了。这正是 NCSN\cite{song2019generative}引入多噪声尺度退火、diffusion 与 flow 引入连续概率路径的动机：大噪声下分布是连通的，沿路径逐步「去噪」不需要跨越势垒。
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\linewidth]{figures/fig08_metastability.pdf}\\[2pt]
+\includegraphics[width=0.78\linewidth]{figures/fig07_ula_bias.pdf}
+\caption{Langevin 采样的局限（Lab 1 实验）。(a) 上：双峰间的逃逸时间服从 Kramers 标度（拟合斜率 0.47，理论 0.5）。(b) 下：ULA 的模态内方差随步长增大，与闭式解一致。}
+\label{fig:langevin}
+\end{figure}
+
+\begin{iqbox}{面试追问链 1：为什么不直接用 Langevin 采样？}
+\textbf{Q}：已经有了 score，为什么还要训练 diffusion？\quad
+\textbf{A}：(1) 数据分布的 score 在低密度区学不准（几乎没有样本）；(2) 多峰时混合时间约为 $e^{\Delta U}$；(3) ULA 有 $O(h)$ 的偏差。Diffusion 学习的是一族加噪分布的 score，相当于把势垒「抹平」之后再逐步恢复。\quad
+\textbf{常见错误回答}：「Langevin 太慢，因为步长小。」这个回答只提到了偏差，没有提到亚稳态。
+\end{iqbox}
+
+%=====================================================================
+\section{概率路径与 Flow Matching}\label{sec:fm}
+%=====================================================================
+
+\subsection{条件路径与边缘速度}
+
+选择条件概率路径 $p_t(x|z)$，满足 $p_0(\cdot|z)=p_{\mathrm{init}}$、$p_1(\cdot|z)=\delta_z$。边缘路径为 $p_t(x)=\int p_t(x|z)\pdata(z)\,\dd z$。若条件速度 $u_t(x|z)$ 生成 $p_t(\cdot|z)$，则
+\begin{equation}\label{eq:marginal}
+  u_t(x)=\int u_t(x|z)\,\frac{p_t(x|z)\pdata(z)}{p_t(x)}\,\dd z=\E[u_t(x|z)\mid x_t=x]
+\end{equation}
+生成边缘路径 $p_t$（对连续性方程关于 $z$ 积分即可证明）\cite{lipman2023flow,holderrieth2025intro}。
+
+\textbf{Gaussian 路径。}取 $x_t=\alpha_tz+\beta_t\varepsilon$，$\alpha_0=\beta_1=0$，$\alpha_1=\beta_0=1$，则条件速度为
+\begin{equation}\label{eq:condvel}
+  u_t(x|z)=\dot\alpha_tz+\dot\beta_t\varepsilon=\dot\alpha_tz+\tfrac{\dot\beta_t}{\beta_t}(x-\alpha_tz).
+\end{equation}
+线性路径 $\alpha_t=t$、$\beta_t=1-t$ 时，条件速度为 $z-\varepsilon$，这就是 rectified flow\cite{liu2023flow}的目标。实现时应当使用 $\dot\alpha z+\dot\beta\varepsilon$ 的形式，而不是 $(z-x)/(1-t)$：后者在 $t\to1$ 时会除以 0。
+
+\subsection{条件流匹配定理}
+
+\begin{proposition}[CFM\cite{lipman2023flow}]
+令 $\mathcal L_{\mathrm{FM}}(\theta)=\E_{t,x\sim p_t}\|u^\theta_t(x)-u_t(x)\|^2$，$\mathcal L_{\mathrm{CFM}}(\theta)=\E_{t,z,x\sim p_t(\cdot|z)}\|u^\theta_t(x)-u_t(x|z)\|^2$，则 $\nabla_\theta\mathcal L_{\mathrm{FM}}=\nabla_\theta\mathcal L_{\mathrm{CFM}}$。
+\end{proposition}
+\noindent\textit{证明要点。}展开平方：两者的 $\|u^\theta\|^2$ 项相同；交叉项 $\E\langle u^\theta_t(x),u_t(x|z)\rangle=\E\langle u^\theta_t(x),\E[u_t(x|z)|x]\rangle=\E\langle u^\theta_t(x),u_t(x)\rangle$，由 \eqref{eq:marginal} 得到；剩余项与 $\theta$ 无关。\hfill$\square$
+
+这一命题的面试价值在于：平方损失的最优解是条件期望，因此回归一个无法计算的量（边缘速度）可以替换为回归一个容易计算的量（条件速度）。代价是目标有方差，损失的下界不为 0。
+
+\subsection{边缘轨迹不是直线}
+
+条件轨迹是直线，并不意味着采样轨迹也是直线。$t=0$ 时 $x_0=\varepsilon$ 与 $z$ 独立，由 \eqref{eq:marginal} 得 $u_0(x)=\E[z]-x$，所以\emph{一步 Euler 会把所有样本送到数据均值}。实测在 $[-2,2]^2$ 的棋盘上，1 步的 SW2 为 1.111（点质量到均匀分布的理论值为 $\sqrt{4/3}\approx1.15$），4 步为 0.260，128 步为 0.043，数据底噪为 0.037（图~\ref{fig:steps}）。Reflow\cite{liu2023flow}、minibatch OT\cite{tong2024improving}与一致性蒸馏\cite{song2023consistency}都试图让边缘轨迹变直，或者直接学习积分映射。
+
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=0.58\linewidth]{figures/toy_fig1_steps_vs_quality.pdf}\hfill
+\includegraphics[width=0.40\linewidth]{figures/toy_fig2_checkerboard_samples.pdf}
+\caption{步数与样本质量（\texttt{fmlab}，3 个种子）。左：SW2 随 Euler 步数的变化，线性与余弦 schedule，以及按 NFE 对齐的 Heun；虚线为数据底噪。右：棋盘上 1 步 Euler 坍缩到均值，4 步时结构模糊，128 步时基本恢复。}
+\label{fig:steps}
+\end{figure*}
+
+\textbf{Schedule 与积分器。}在均匀时间网格上，余弦 schedule 4 步的 SW2 为 0.055，线性 schedule 为 0.260。但 1 步时余弦「看起来更好」（0.248），只是因为 $\dot\beta_0=0$，一步之后样本几乎仍是输入噪声；这是一个容易被误读的结果。按 NFE 对齐时，16 次评估下 Heun 为 0.046，Euler 为 0.073；但在八高斯环上两者没有差别（0.098 对 0.096）。高阶方法只有在场足够光滑时才有优势，这也是 DPM-Solver\cite{lu2022dpm}采用指数积分器、EDM\cite{karras2022elucidating}重新设计时间离散的原因。
+
+\subsection{路径设计的谱系}
+
+\begin{itemize}
+  \item \textbf{VP / VE / 线性。}VP（$\alpha^2+\beta^2=1$）对应 DDPM；VE（$\alpha\equiv1$，$\beta$ 增大）对应 NCSN；线性对应 rectified flow。SD3\cite{esser2024scaling}比较了多种路径与时间采样分布，最终选择线性路径加 logit-normal 时间采样。
+  \item \textbf{Stochastic interpolants\cite{albergo2023stochastic}}将任意两个分布之间的插值统一起来，同一个模型可以用 ODE 或 SDE 采样；SiT\cite{ma2024sit}在 DiT 结构上系统比较了这些选择。
+  \item \textbf{OT 耦合\cite{tong2024improving}。}用 minibatch 最优传输对 $(\varepsilon,z)$ 配对，减小条件目标的方差，使边缘轨迹更直。
+  \item \textbf{Schr\"odinger bridge\cite{debortoli2021diffusion}}将端点固定的随机插值问题与熵正则最优传输联系起来。
+\end{itemize}
+
+%=====================================================================
+\section{Score Matching 与扩散模型}\label{sec:score}
+%=====================================================================
+
+\subsection{Denoising score matching 与 Tweedie 公式}
+
+Score matching\cite{hyvarinen2005estimation}回归 $\nabla\log p$。Vincent\cite{vincent2011connection}证明，回归条件 score $\nabla\log p_t(x|z)=-(x-\alpha_tz)/\beta_t^2=-\varepsilon/\beta_t$ 与回归边缘 score 的梯度相同，这和 CFM 是同一个论证。最优解满足 Tweedie 公式：
+\begin{equation}\label{eq:tweedie}
+  \E[z\mid x_t=x]=\frac{x+\beta_t^2\nabla\log p_t(x)}{\alpha_t}.
+\end{equation}
+
+\subsection{参数化之间的换算}
+
+Gaussian 路径下，网络可以输出 $\hat z$（$x_0$-预测）、$\hat\varepsilon$、速度 $\hat u$、score $\hat s$ 或 $v$\cite{salimans2022progressive}。它们之间都是线性关系（表~\ref{tab:param}）。从 $u=\dot\alpha\hat z+\dot\beta\hat\varepsilon$ 与 $x=\alpha\hat z+\beta\hat\varepsilon$ 中消去 $\hat z$，可得
+\begin{equation}\label{eq:v2s}
+  \nabla\log p_t(x)=\frac{\alpha_tu_t(x)-\dot\alpha_tx}{\beta_t(\dot\alpha_t\beta_t-\alpha_t\dot\beta_t)} .
+\end{equation}
+检查方法：线性路径 $t=0$ 时 $x=\varepsilon$，\eqref{eq:v2s} 应给出 $-x$，即标准正态的 score。我们的单元测试正是这样验证的。
+
+\begin{table}[!t]
+\centering\footnotesize
+\caption{Gaussian 路径 $x=\alpha z+\beta\varepsilon$ 下各参数化的换算（本课程约定：$t=1$ 为数据）}
+\label{tab:param}
+\begin{tabular}{@{}lll@{}}
+\toprule
+输出 & 训练目标 & 与 score 的关系 \\
+\midrule
+$\varepsilon$-预测 & $\varepsilon$ & $s=-\hat\varepsilon/\beta$ \\
+$x_0$-预测 & $z$ & $s=(\alpha\hat z-x)/\beta^2$ \\
+速度 $u$ & $\dot\alpha z+\dot\beta\varepsilon$ & 式~\eqref{eq:v2s} \\
+线性路径 $u$ & $z-\varepsilon$ & $s=(tu-x)/(1-t)$ \\
+$v$（VP） & $\alpha\varepsilon-\beta z$ & $\hat\varepsilon=\alpha v+\beta x$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{SDE 视角：逆向 SDE 与概率流 ODE}
+
+Song 等人\cite{song2021score}将 DDPM\cite{ho2020denoising}与 NCSN\cite{song2019generative}统一为前向 SDE $\dd x=f\,\dd t+g\,\dd w$ 的离散化。由 Anderson 的逆向时间结论\cite{anderson1982reverse}，逆向 SDE 为 $\dd x=[f-g^2\nabla\log p_t]\dd t+g\,\dd\bar w$，同一边缘的概率流 ODE 为 $\dd x=[f-\tfrac12g^2\nabla\log p_t]\dd t$。在本课程的方向（噪声到数据）下，这两者恰好是式~\eqref{eq:sde-ext} 在 $\sigma_t=g$ 与 $\sigma_t=0$ 时的特例。DDIM\cite{song2021denoising}可以理解为概率流 ODE 在 $\varepsilon$-参数化下的一阶离散。Chen 等人\cite{chen2023sampling}证明，只要 score 在 $L^2$ 意义下足够准确，扩散采样的误差就是多项式量级的，不需要对数据分布作对数凹性等假设。
+
+\subsection{SDE 采样：系数错一位的代价}
+
+我们用由速度换算得到的 score（式~\eqref{eq:v2s}）实现了式~\eqref{eq:sde-ext}，取 $\sigma_t=\sigma\beta_t$，使修正项在 $t\to1$ 时有界。实测（图~\ref{fig:sde}）：8 步时 $\sigma=2$ 的 SDE 优于 ODE（0.084 对 0.134），说明噪声能修正累积的离散误差；128 步时 ODE 最优（0.043）。更有面试价值的是三种「不报错的 bug」：128 步、$\sigma=2$ 时，正确实现为 0.056，去掉 score 项为 0.307，$\tfrac12$ 写成 1 为 0.190，$\sqrt h$ 写成 $h$ 为 0.527。
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\linewidth]{figures/toy_fig3_sde_sigma_and_bugs.pdf}
+\caption{同一个速度场的 SDE 采样（棋盘，线性路径，3 个种子）。左：不同 $\sigma$ 与步数下的 SW2；右：三种系数错误的代价。}
+\label{fig:sde}
+\end{figure}
+
+\subsection{训练目标的加权}
+
+不同参数化在相同的 MSE 下，相当于对时间施加了不同的权重。VDM\cite{kingma2021variational}用信噪比 $\mathrm{SNR}(t)=\alpha_t^2/\beta_t^2$ 统一了这些加权；EDM\cite{karras2022elucidating}引入预条件 $c_{\mathrm{skip}},c_{\mathrm{out}},c_{\mathrm{in}}$，使网络的输入输出保持单位方差；Min-SNR-$\gamma$\cite{hang2023efficient}截断高信噪比段的权重以缓解多任务冲突；Improved DDPM\cite{nichol2021improved}引入余弦 schedule 并学习方差。Lin 等人\cite{lin2024common}指出，许多 schedule 在最后一步并未达到零 SNR，训练与推理的端点不一致；修正方法是重新缩放 schedule，配合 $v$-预测和 trailing 时间步。
+
+%=====================================================================
+\section{条件生成与引导}\label{sec:cond}
+%=====================================================================
+
+\subsection{Classifier guidance 与 CFG}
+
+由贝叶斯公式，$\nabla\log p_t(x|y)=\nabla\log p_t(x)+\nabla\log p_t(y|x)$。Classifier guidance\cite{dhariwal2021diffusion}用一个在带噪数据上训练的分类器提供第二项，并把它放大 $w$ 倍。CFG\cite{ho2022classifier}改为用同一个网络学习条件 score 与无条件 score：
+\begin{equation}\label{eq:cfg}
+  \tilde s_t(x|y)=(1-w)\,s_t(x|\varnothing)+w\,s_t(x|y).
+\end{equation}
+由于 Gaussian 路径下速度是 score 的仿射函数，且两项系数之和为 1，同样的组合对速度也成立：$\tilde u=(1-w)u_\varnothing+wu_y$。训练时以概率 $\eta$ 把标签替换为空标签 $\varnothing$，目标速度不变。
+
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=0.8\linewidth]{figures/toy_fig4_cfg_tradeoff.pdf}
+\caption{CFG 的权衡（8 类高斯环，std 0.35，3 个种子）。左：类别贴合度；中：类内标准差与真值之比；右：到真实 $p(x|y)$ 的 SW2。$w>1$ 时贴合度升到 1，多样性下降，分布距离上升；$\eta=0$（蓝）时空标签从未训练过，$w>1$ 后距离急剧恶化。}
+\label{fig:cfg}
+\end{figure*}
+
+\textbf{实测（图~\ref{fig:cfg}）。}$w=1$ 时到 $p(x|y)$ 的 SW2 最小（0.036）。$w=2$ 时贴合度为 1.000（真实数据只有 0.969），类内标准差只剩真值的 0.57，SW2 为 0.308。$\eta=0$ 时 $w=2$ 的 SW2 为 1.402，是 $\eta=0.2$ 时的 4.6 倍；$\eta$ 在 0.05 到 0.5 之间几乎没有差别（0.319、0.308、0.303）。由此可以得出两个面试结论：$w>1$ 不再对应 $p(x|y)$，它换来的是贴合度，牺牲的是多样性；$\eta$ 必须大于 0，但具体取值通常不敏感。
+
+\subsection{其他条件化方式}
+
+FiLM\cite{perez2018film}与 adaLN 用条件向量调制归一化层；cross-attention 把文本 token（CLIP\cite{radford2021learning}、T5\cite{raffel2020exploring}）注入每一层；ControlNet\cite{zhang2023adding}通过零初始化的旁路加入空间控制；LoRA\cite{hu2022lora}用低秩增量做轻量微调；SDEdit\cite{meng2022sdedit}从部分加噪的图像出发编辑；DPS\cite{chung2023diffusion}把观测似然的梯度加入逆向过程，求解一般的逆问题。
+
+\begin{iqbox}{面试追问链 2：CFG}
+\textbf{Q1}：$w=3$ 时采样的是什么分布？\quad \textbf{A}：近似 $p(x)p(y|x)^w$ 的锐化版本，不再保证边缘分布正确。\\
+\textbf{Q2}：为什么 CFG 让推理成本翻倍？如何缓解？\quad \textbf{A}：每一步都要计算 $u_y$ 与 $u_\varnothing$。可以在 batch 维拼接（省 kernel launch，不省 FLOPs），只在部分步上做 guidance，或者把 $w$ 蒸馏进学生模型。$u_\varnothing$ 不能跨请求缓存，因为它依赖 $x_t$。\\
+\textbf{常见错误回答}：「推理时随机初始化一个空标签嵌入即可。」实测表明，$\eta=0$ 时 $w=2$ 的距离恶化 4.6 倍。
+\end{iqbox}
+
+%=====================================================================
+\section{网络结构与潜空间}\label{sec:arch}
+%=====================================================================
+
+\textbf{U-Net 与 DiT。}早期扩散模型使用带自注意力的 U-Net\cite{ronneberger2015unet,ho2020denoising}。DiT\cite{peebles2023scalable}将潜变量切成 $p\times p$ 的 patch 后送入 Transformer\cite{vaswani2017attention}，用 adaLN-Zero 注入时间与类别，并将残差分支零初始化，使网络从恒等映射开始训练。Token 数为 $(H/fp)(W/fp)$，其中 $f$ 是 VAE 的下采样倍数。例如 $1024^2$ 的图像在 $f=8$、$p=2$ 时有 4096 个 token；在像素空间用同样的 patch，则有 262144 个 token，注意力的二次项相差 4096 倍。SD3\cite{esser2024scaling}采用文本与图像双流的 MM-DiT；PixArt-$\alpha$\cite{chen2024pixart}通过分阶段训练降低了 DiT 的训练成本。
+
+\textbf{VAE 与潜空间扩散。}VAE\cite{kingma2014auto}的 KL 项有闭式 $\tfrac12(\mu^2+\sigma^2-1-\log\sigma^2)$，在 $\mu=0,\sigma=1$ 时为 0。LDM\cite{rombach2022high}先训练 VAE，再在冻结编码器的潜空间中训练生成模型；生成阶段编码器必须停止梯度，否则概率路径的端点会随训练移动。
+
+\textbf{实测（图~\ref{fig:latent}）。}把棋盘嵌入 $\R^{64}$ 的随机平面并加噪声，用同样的网络和步数训练：在 64 维原空间中，平面内 SW2 为 0.210；先用 PCA 降到 2 维，为 0.042，好 5 倍。代价是离面细节完全丢失（RMS 从 0.158 降到 0.002），这对应 VAE 的重建误差上限。每步训练时间只从 42 ms 降到 36 ms，因为 MLP 的成本由隐藏层宽度决定；在图像上，速度的提升来自 token 数和注意力的二次项。
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\linewidth]{figures/toy_fig5_latent_vs_ambient.pdf}
+\caption{潜空间与原空间（$\R^{64}$ 中的二维棋盘，3 个种子）。降维带来质量的大幅提升，同时丢失了离面信息。}
+\label{fig:latent}
+\end{figure}
+
+%=====================================================================
+\section{快速采样与蒸馏}\label{sec:fast}
+%=====================================================================
+
+单张图像的推理成本可以写成乘积：步数 $n$ $\times$ 每步场评估次数 $k$（CFG 时 $k=2$）$\times$ 单次评估成本，再加上文本编码与一次解码。加速方法按作用的因子分类，见表~\ref{tab:fast}。
+
+\begin{table}[!t]
+\centering\footnotesize
+\caption{加速方法的分类}
+\label{tab:fast}
+\begin{tabularx}{\linewidth}{@{}l>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X@{}}
+\toprule
+类别 & 代表方法 & 面试要点 \\
+\midrule
+免训练求解器 & DDIM\cite{song2021denoising}、DPM-Solver\cite{lu2022dpm}、EDM Heun\cite{karras2022elucidating} & 按 NFE 比较；利用半线性结构 \\
+路径拉直 & Rectified flow / reflow\cite{liu2023flow}、OT-CFM\cite{tong2024improving}、InstaFlow\cite{liu2024instaflow} & 边缘轨迹越直，Euler 越准 \\
+步数蒸馏 & Progressive\cite{salimans2022progressive}、Consistency\cite{song2023consistency}、LCM\cite{luo2023latent}、Shortcut\cite{frans2025one} & 学习积分映射，而不是速度 \\
+分布匹配 & ADD\cite{sauer2024adversarial}、DMD\cite{yin2024one} & 对抗或分布级损失，多样性存在风险 \\
+单次评估成本 & 潜空间\cite{rombach2022high}、FlashAttention\cite{dao2022flashattention}、混合精度\cite{micikevicius2018mixed} & token 数与 IO 才是瓶颈 \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\textbf{一致性模型}\cite{song2023consistency}要求 $f_\theta(x_t,t)$ 对概率流 ODE 轨迹上的所有点输出同一个端点，并满足边界条件 $f_\theta(x,\epsilon)=x$；它可以从预训练模型蒸馏，也可以独立训练。\textbf{Progressive distillation}\cite{salimans2022progressive}让学生用一步匹配老师的两步，每一轮把步数减半。蒸馏通常以多样性和可控性为代价，所以面试中应当说明「如何评测这个代价」。
+
+%=====================================================================
+\section{离散数据的生成}\label{sec:discrete}
+%=====================================================================
+
+离散状态上的「流」由连续时间马尔可夫链（CTMC）描述：速率矩阵 $Q_t$ 的非对角元非负、每行之和为 0，边际分布满足 Kolmogorov 前向方程 $\partial_tp_t=p_tQ_t$\cite{campbell2022continuous}。D3PM\cite{austin2021structured}给出均匀、吸收和离散高斯等转移核；SEDD\cite{lou2024discrete}学习概率比（concrete score）；Discrete flow matching\cite{gat2024discrete}给出与连续情形平行的条件路径与后验参数化；MDLM\cite{sahoo2024simple}与 MD4\cite{shi2024simplified}说明，masked 扩散的 ELBO 可以化简为加权的掩码交叉熵。Generator matching\cite{holderrieth2025generator}把 flow、扩散与跳跃过程统一为「匹配马尔可夫生成元」。
+
+Masked 路径为 $p_t(x|z)=\alpha_t\delta_z+(1-\alpha_t)\delta_{\textsc{mask}}$。仍为 MASK 的位置在 $[t,t+h]$ 内被揭开的概率为 $(\alpha_{t+h}-\alpha_t)/(1-\alpha_t)$，$\alpha_t=t$ 时为 $h/(1-t)$；最后一步该概率为 1，因此采样结束时没有残留的 MASK。
+
+\textbf{实测（图~\ref{fig:discrete}）。}长度为 8、相邻差只能取 $\{0,1\}$ 的链：一步揭开全部 token 时，相邻违规率为 0.665，等于独立抽样的理论值 $4/6$；步数每翻倍，违规率约减半，64 步时为 0.013。原因是：同一步揭开的位置各自独立地从后验抽样，彼此之间没有协调。这正是「并行解码」的结构性代价，也说明离散扩散是否比自回归更快，取决于步数、每步成本和 KV cache，而不能仅凭「可以并行」来判断。
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\linewidth]{figures/toy_fig6_discrete_steps.pdf}
+\caption{Masked 离散流的步数与序列一致性（3 个种子）。}
+\label{fig:discrete}
+\end{figure}
+
+%=====================================================================
+\section{评测}\label{sec:eval}
+%=====================================================================
+
+\textbf{FID}\cite{heusel2017gans}在 Inception 特征空间中拟合两个高斯分布，计算 $\|\mu_1-\mu_2\|^2+\mathrm{Tr}(\Sigma_1+\Sigma_2-2(\Sigma_1\Sigma_2)^{1/2})$；它对样本数有偏，必须固定样本数进行比较。\textbf{IS}\cite{salimans2016improved}不使用真实数据，对类别多样性敏感。\textbf{Precision / Recall}\cite{kynkaanniemi2019improved}把质量与覆盖度拆开，适合讨论 CFG 带来的多样性损失。\textbf{CLIPScore}\cite{hessel2021clipscore}衡量图文对齐。低维实验中我们使用 SW2 与 MMD\cite{gretton2012kernel}；由于随机方向在高维中几乎都与数据平面正交，64 维实验只在数据平面内计算 SW2。
+
+\textbf{面试中的评测陷阱}：(1) 不同步数的比较必须固定种子与 NFE；(2) 报告数据自身的「底噪」，低于它的差异没有意义；(3) 区分「看起来更好」与「分布更近」，例如 1 步余弦 schedule 的低 SW2 只是噪声与数据方差接近造成的。
+
+%=====================================================================
+\section{工程实践}\label{sec:eng}
+%=====================================================================
+
+表~\ref{tab:bugs} 汇总了不会报错、但会显著影响结果的实现错误，以及它们在我们实验中的可观测后果。面试中，如果能描述「这个 bug 会让指标变成多少」，比只说出正确公式更有说服力。
+
+\begin{table}[!t]
+\centering\footnotesize
+\caption{常见的「静默错误」及其实测后果}
+\label{tab:bugs}
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{2.3cm}>{\raggedright\arraybackslash}X@{}}
+\toprule
+错误 & 实测后果 \\
+\midrule
+EM 噪声乘 $h$ 而非 $\sqrt h$ & 布朗运动 $\Var[X_1]=h$；SDE 采样的 SW2 从 0.056 变为 0.527 \\
+SDE 漂移漏掉 $\tfrac12$ & SW2 从 0.056 变为 0.190（$\sigma=2$） \\
+SDE 不加 score 修正项 & SW2 变为 0.307 \\
+步长超过稳定域 & OU 上 $\theta h=2.05$ 时方差达到 $6\times10^9$ \\
+CFG 训练 $\eta=0$ & $w=2$ 时 SW2 恶化 4.6 倍 \\
+1 步 Euler & 所有样本坍缩到数据均值（SW2 1.11） \\
+$t$ 取到 1 再除以 $1-t$ & NaN；应使用 $\dot\alpha z+\dot\beta\varepsilon$ 并令 $t<1-\epsilon$ \\
+潜扩散时不冻结编码器 & 路径端点漂移，与训练目标不一致 \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\textbf{训练稳定性清单。}AdamW\cite{loshchilov2019decoupled}配合 warmup 与余弦衰减；使用参数的 EMA 版本采样；输出层或残差分支零初始化（DiT 的 adaLN-Zero、ControlNet 的零卷积）；BF16 混合精度\cite{micikevicius2018mixed}；注意力使用 FlashAttention\cite{dao2022flashattention}；$t$ 的采样区间取 $[0,1-\epsilon)$；时间嵌入的形状统一为 \texttt{(B,)} 或 \texttt{(B,1)}，防止频率广播到错误的维度。
+
+\textbf{测试驱动的研究代码。}我们的单元测试都检查闭式结论：常数速度下 Euler 精确；$\sigma=0$ 时 EM 等于 Euler；$w=1$ 时 CFG 等于单次条件前向；$t=0$ 时由速度换算的 score 等于 $-x$；独立 token 的违规率为 $4/6$。这类测试的成本很低，却能排除大部分系数错误。
+
+\textbf{系统设计题的回答框架。}(1) 写出成本乘积 $n\times k\times C$；(2) 先降 $C$（潜空间、算子优化），再降 $k$（CFG 拼 batch 或蒸馏），最后降 $n$（求解器，再到蒸馏）；(3) 每一步都配质量指标，并说明多样性的代价；(4) 监控 NFE/请求、P95 延迟和 NaN 计数。
+
+%=====================================================================
+\section{面试能力模型与高频问题}\label{sec:interview}
+%=====================================================================
+
+我们把面试考察的能力分成四个维度（表~\ref{tab:skills}）：\emph{推导}（能否从第一性原理写出结论）、\emph{实现}（能否写出没有系数错误的代码）、\emph{系统}（能否对成本和质量做定量权衡）、\emph{研究}（能否区分「能推出」与「不能推出」，并提出下一步实验）。
+
+\begin{table}[!t]
+\centering\footnotesize
+\caption{面试能力矩阵：每个维度对应的必备知识点}
+\label{tab:skills}
+\begin{tabularx}{\linewidth}{@{}l>{\raggedright\arraybackslash}X@{}}
+\toprule
+维度 & 必须做到 \\
+\midrule
+推导 & CFM 梯度等价；式~\eqref{eq:sde-ext} 的 FP 证明；Tweedie 公式；参数化换算；CFG 的贝叶斯推导；KL 闭式；离散揭开概率 \\
+实现 & 白板写出 CFM 训练、Euler/Heun、SDE 采样、CFG 拼 batch、masked 采样、SW2；正确处理端点与广播 \\
+系统 & 成本乘积；CFG 两倍成本；token 数估算；蒸馏的代价；监控指标 \\
+研究 & 每个结论配一句「不能推出」；能设计消融；了解开放问题 \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{table*}[!t]
+\centering\footnotesize
+\caption{高频面试问题、关键回答与常见错误回答}
+\label{tab:qa}
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{4.2cm}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}p{4.4cm}@{}}
+\toprule
+问题 & 关键回答 & 常见错误回答 \\
+\midrule
+为什么回归条件速度就够了？ & 平方损失的最优解是条件期望，边缘速度就是条件速度的后验均值，两种损失的梯度相同 & 「条件速度与边缘速度处处相等」 \\
+Flow matching 的轨迹是直的，一步够吗？ & 条件轨迹直，边缘轨迹弯；$t=0$ 时一步走到 $\E[z]$（实测 SW2 1.11） & 「直线插值，所以一步即可」 \\
+$\varepsilon$-预测与速度预测有何区别？ & 线性换算（表~\ref{tab:param}），差别在于隐含的时间加权与端点数值性质 & 「速度预测本质上更强」 \\
+SDE 采样与 ODE 采样哪个更好？ & 取决于步数：少步时噪声能修正误差（8 步 0.084 对 0.134），多步时 ODE 更好 & 「随机性总能提升质量」 \\
+EM 的收敛阶是多少？ & 强阶 $\tfrac12$、弱阶 1；加性噪声时强阶为 1 & 「和 Euler 一样，一阶」 \\
+CFG 的 $w$ 越大越好吗？ & 贴合度升高，多样性下降（$w=2$ 时 std 比为 0.57），不再采样 $p(x|y)$ & 「越大越符合 prompt」 \\
+为什么要在潜空间做扩散？ & Token 数除以 $f^2$，注意力项按平方下降；VAE 重建误差是质量上限 & 「因为维度低，所以训练快」 \\
+Langevin 为何难以采样多峰分布？ & Kramers：逃逸时间约为 $e^{\Delta U}$（实测斜率 0.47） & 「步长太小」 \\
+离散扩散比自回归快吗？ & 并行揭开有一致性代价（1 步违规率 0.665）；还取决于步数、每步成本与 KV cache & 「可以并行，所以更快」 \\
+如何证明采样器写对了？ & 闭式测试：误差阶、$\sigma=0$ 时 EM 等于 Euler、OU 的离散方差、$w=1$ 时的 CFG & 「看生成图像的效果」 \\
+FID 降低一定代表更好吗？ & FID 对样本数有偏，混合了质量与多样性；应同时报告 precision/recall & 「FID 越低越好」 \\
+蒸馏到 1 步的代价是什么？ & 多样性、可控性（CFG 被固定）、对分布外 prompt 的鲁棒性 & 「没有代价，只是更快」 \\
+\bottomrule
+\end{tabularx}
+\end{table*}
+
+\textbf{用实验讲故事。}面试中讲项目时，建议采用「20 秒结论、STAR 展开、一句不能推出的结论」的结构。例如：「我在二维 CFG 实验中发现，训练时不丢标签，$w=2$ 时的条件分布距离会恶化 4.6 倍；而丢标签概率在 0.05 到 0.5 之间几乎没有影响。这不能推出图像上的最优 $w$ 是 1，因为图像评测看的是感知质量与对齐，而不是分布距离。」
+
+\textbf{开放问题。}(1) 少步采样与多样性之间是否存在本质的权衡？(2) 为什么线性路径配合 logit-normal 时间采样在大规模上更好，它与损失加权是什么关系？(3) CFG 的理论解释：$w>1$ 时样本对应的分布在何种意义下是「好」的？(4) 离散扩散能否在保持并行度的同时建模 token 之间的依赖？(5) 用 generator matching\cite{holderrieth2025generator}的统一视角设计跨模态的马尔可夫过程。
+
+%=====================================================================
+\section{结论}
+%=====================================================================
+
+本文以 SDE 与 Fokker--Planck 方程为统一语言，把 flow matching、score matching、引导、潜空间、离散生成、快速采样与评测组织成一套面向面试的知识体系，并用 157 个从头实现、多种子的实验为核心论断提供了定量证据。我们希望读者从中得到的不只是「知道」，还包括：能当场推导，能写出没有系数错误的代码，能对系统成本做定量估计，以及能清楚地说出每个结论的适用边界。
+
+\balance
+\bibliographystyle{IEEEtran}
+\bibliography{../references}
+
+\end{document}
