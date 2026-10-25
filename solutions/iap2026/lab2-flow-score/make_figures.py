@@ -477,7 +477,136 @@ def fig_memo():
     return {"memo": out}
 
 
-FIGS = [fig_paths, fig_loss_decomp, fig_per_t, fig_score_fields, fig_sde, fig_schedules, fig_coupling, fig_memo]
+def fig_reflow():
+    plt = _plt()
+    torch, _ = _lab2()
+    by = defaultdict(list)
+    for r in load("reflow"):
+        by[r["job"]["source"]].append(r)
+    ot = defaultdict(list)
+    for r in load("coupling"):
+        if r["job"]["coupling"] == "ot":
+            ot[r["job"]["source"]].append(r)
+    fig, axes = plt.subplots(2, 3, figsize=(12.5, 7.4))
+    fig.subplots_adjust(hspace=0.38, wspace=0.28)
+    out = {}
+    for ax, src in ((axes[0, 0], "gauss"), (axes[0, 1], "circles")):
+        rs = by[src]
+        steps = [x["steps"] for x in rs[0]["round1"]["rows"]]
+        for key, c, lab in (("round1", "C0", "independent"), ("reflow", "C3", "1× reflow")):
+            m = [ms(r[key]["rows"][i]["sw2"] for r in rs) for i in range(len(steps))]
+            ax.errorbar(steps, [a for a, _ in m], yerr=[b for _, b in m], fmt="o-", ms=3, capsize=2, color=c, label=lab)
+            out.setdefault(src, {})[key] = {"sw2": dict(zip(map(str, steps), [a for a, _ in m])),
+                                            "straightness": ms(r[key]["straightness"] for r in rs)[0],
+                                            "final_loss": ms(r[key]["final_loss"] for r in rs)[0],
+                                            "cost": ms(r[key]["cost"] for r in rs)[0]}
+        m = [ms(r["rows"][i]["sw2"] for r in ot[src]) for i in range(len(steps))]
+        ax.plot(steps, [a for a, _ in m], "s--", ms=3, color="C2", label="minibatch OT (reference)")
+        out[src]["ot_sw2"] = dict(zip(map(str, steps), [a for a, _ in m]))
+        ax.axhline(0.119, color="0.5", ls=":", lw=0.8)
+        ax.set(xscale="log", yscale="log", xlabel="Euler steps", title=f"{src} → checkerboard")
+        ax.legend(fontsize=6.5)
+    axes[0, 0].set_ylabel("sliced W2")
+    labels, vals, colors = [], [], []
+    for src, c0 in (("gauss", "C0"), ("circles", "C1")):
+        for key, alpha in (("round1", 0.45), ("reflow", 0.95)):
+            labels.append(f"{src}\n{key if key == 'reflow' else 'indep'}")
+            vals.append(out[src][key]["straightness"])
+            colors.append((*__import__("matplotlib").colors.to_rgb(c0), alpha))
+    axes[0, 2].bar(range(len(vals)), [v - 1 for v in vals], color=colors)
+    axes[0, 2].set_xticks(range(len(labels)))
+    axes[0, 2].set_xticklabels(labels, fontsize=7)
+    axes[0, 2].set(ylabel="straightness − 1", title="(c) one reflow step straightens")
+    for ax, src, key, title in ((axes[1, 0], "gauss", "round1", "gauss, independent"),
+                                (axes[1, 1], "gauss", "reflow", "gauss, after 1× reflow"),
+                                (axes[1, 2], "circles", "reflow", "circles, after 1× reflow")):
+        r0 = next(r for r in by[src] if r[key]["traj"])
+        tr = torch.tensor(r0[key]["traj"])
+        for k in range(len(tr)):
+            ax.plot(tr[k, :, 0], tr[k, :, 1], color="k", lw=0.5, alpha=0.55)
+        ax.scatter(tr[:, 0, 0], tr[:, 0, 1], s=6, color="C0")
+        ax.scatter(tr[:, -1, 0], tr[:, -1, 1], s=6, color="C3")
+        ax.set_title(f"{title}\nstraightness {out[src][key]['straightness']:.4g}", fontsize=8)
+        _clean(ax, 7)
+    save(fig, "fig09_reflow")
+    return {"reflow": out}
+
+
+def fig_width():
+    plt = _plt()
+    torch, _ = _lab2()
+    by = defaultdict(list)
+    for r in load("width"):
+        by[r["width"]].append(r)
+    ws = sorted(by)
+    fig, axes = plt.subplots(1, 3, figsize=(12.2, 3.6))
+    memo = [ms(r["net"]["memo"] for r in by[w]) for w in ws]
+    base = ms(r["baseline_memo"] for r in by[ws[0]])[0]
+    axes[0].errorbar(ws, [a for a, _ in memo], yerr=[b for _, b in memo], fmt="o-", ms=4, capsize=2, label="trained network")
+    axes[0].axhline(base, color="k", ls=":", label=f"fresh data ({base:.3f})")
+    axes[0].axhline(1.0, color="C3", ls="--", lw=0.8, label="exact optimum of the loss")
+    axes[0].set(xscale="log", xlabel="hidden width", ylabel="fraction within 0.1 of a training point",
+                title="(a) N=64: wider networks memorise more")
+    axes[0].legend(fontsize=6.5)
+    for seed, c in ((0, "C0"), (1, "C1"), (2, "C2")):
+        ys = [next(r["net"]["sw2"] for r in by[w] if r["job"]["seed"] == seed) for w in ws]
+        axes[1].plot(ws, ys, "o-", ms=4, color=c, label=f"training set, seed {seed}")
+    axes[1].set(xscale="log", xlabel="hidden width", ylabel="sliced W2 to the true checkerboard",
+                title="(b) W2 follows the training set, not the width")
+    axes[1].legend(fontsize=6.5)
+    out = {}
+    for i, w in enumerate(ws):
+        out[str(w)] = {"memo": memo[i][0], "memo_std": memo[i][1],
+                       "sw2_by_seed": {str(r["job"]["seed"]): r["net"]["sw2"] for r in by[w]},
+                       "precision": ms(r["net"]["precision"] for r in by[w])[0]}
+    for ax, w in ((axes[2], ws[0]),):
+        pass
+    ax = axes[2]
+    r0 = next(r for r in by[ws[0]] if r.get("samples"))
+    r1 = next(r for r in by[ws[-1]] if r.get("samples"))
+    for pts, c, lab in ((r0["samples"], "C0", f"width {ws[0]}"), (r1["samples"], "C3", f"width {ws[-1]}")):
+        s = torch.tensor(pts)
+        ax.scatter(s[:, 0], s[:, 1], s=4, alpha=0.35, color=c, label=lab)
+    tp = torch.tensor(r0["train_pts"])
+    ax.scatter(tp[:, 0], tp[:, 1], s=18, c="k", marker="x", label="training set", zorder=4)
+    ax.legend(fontsize=6.5, loc="lower left")
+    ax.set_title(f"(c) width {ws[0]} vs {ws[-1]}, same 64 points", fontsize=8)
+    _clean(ax, 6)
+    save(fig, "fig10_width")
+    return {"width": out}
+
+
+def fig_blend():
+    plt = _plt()
+    rs = load("blend")
+    fig, axes = plt.subplots(1, 2, figsize=(10.2, 3.5))
+    out = {}
+    for sched, c, lab in (("const", "C0", r"$\sigma_t=\sigma$"), ("beta", "C2", r"$\sigma_t=\sigma\beta_t$")):
+        taus = [x["tau"] for x in rs[0]["rows"] if x["sched"] == sched]
+        m = []
+        for i, tau in enumerate(taus):
+            rows = [r["rows"][j] for r in rs for j, x in enumerate(r["rows"]) if x["sched"] == sched and x["tau"] == tau]
+            m.append(ms(x["mmd"] for x in rows))
+        axes[0].errorbar(taus, [max(a, 1e-4) for a, _ in m], yerr=[b for _, b in m], fmt="o-", ms=4, capsize=2, color=c, label=lab)
+        out[sched] = dict(zip(map(str, taus), [a for a, _ in m]))
+    axes[0].set_yscale("log")
+    axes[0].set(xlabel=r"gate $\tau$  (score network for $t\geq\tau$, converted score before that)",
+                ylabel=r"MMD$^2$  ($\sigma=2$, 300 steps)", title="(a) gating the score by time")
+    axes[0].legend(fontsize=7)
+    ts = [x["t"] for x in rs[0]["per_t"]]
+    for key, c, lab in (("from_flow", "C2", "converted from velocity"), ("score_beta2", "C1", r"$\beta^2$-weighted CSM")):
+        m = [ms(r["per_t"][i][key] for r in rs) for i in range(len(ts))]
+        axes[1].errorbar(ts, [a for a, _ in m], yerr=[b for _, b in m], fmt="o-", ms=4, capsize=2, color=c, label=lab)
+        out[key] = dict(zip(map(str, ts), [a for a, _ in m]))
+    axes[1].set_yscale("log")
+    axes[1].set(xlabel="$t$", ylabel="relative score error", title="(b) the two estimates cross")
+    axes[1].legend(fontsize=7)
+    save(fig, "fig11_score_gate")
+    return {"blend": out}
+
+
+FIGS = [fig_paths, fig_loss_decomp, fig_per_t, fig_score_fields, fig_sde, fig_schedules, fig_coupling, fig_memo,
+        fig_reflow, fig_width, fig_blend]
 
 
 def _run(i):

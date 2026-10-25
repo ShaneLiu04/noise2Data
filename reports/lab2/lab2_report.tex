@@ -50,7 +50,7 @@
 \maketitle
 
 \begin{abstract}
-本文完成 MIT 6.S184（IAP 2026）Lab 2 的全部编程题与问答题，并在课程要求之外做了 4 组共 39 个可复现的实验任务（每组 3 个随机种子）。实现上，我们给出 Gaussian 条件概率路径（三种 schedule）、线性条件路径、条件 flow matching（CFM）与条件 score matching（CSM）损失、由速度场换算 score 的公式、小批量最优传输（minibatch OT）耦合，以及 ODE/SDE 采样器；并利用「GMM 数据在 Gaussian 路径下的边际仍是 GMM」这一事实，写出精确的边际速度场与边际 score，作为评价网络的参照系。16 个单元测试把每个闭式结论变成断言。我们还发现并修复了 starter 中一个不报错的 bug：SDE 的扩散系数返回 $\sigma z$ 而非 $\sigma$，使每步噪声变成两个高斯的乘积 $\sigma z_1z_2$。主要结论如下。(1) CFM 损失等于一个与参数无关的下界加上真实误差：下界为 $19.56$，训练末损失为 $19.64$，真实误差 $0.113$ 只占损失的 $0.58\%$，分解的相对误差在 $0.51\%$ 以内；因此损失曲线「几乎不降」并不说明没学到东西。(2) 不加权的 score matching 小批量损失的变异系数为 $1.94$，按 $\beta_t^2$ 加权（等价于 $\epsilon$-prediction）后降为 $0.047$，score 的相对误差也从 $0.13$--$0.33$ 降到 $0.06$--$0.17$。(3) 由速度场换算出的 score 在 $t\le0.1$ 时比直接学的 score 准一个数量级（$t=0.01$ 时 $0.0035$），在 $t\to1$ 时反而更差（$0.44$）；我们给出了误差放大系数的解释。(4) SDE 采样时，学到的场在 $\sigma\approx0.5$--$1$ 时 MMD$^2$ 最低，$\sigma_t=\sigma\beta_t$ 比常数 $\sigma$ 更稳健（$\sigma=3$ 时 $0.0056$ 对 $0.0121$）；starter 的乘积噪声 bug 只在 5 步时可见（MMD$^2$ 翻倍），20 步以上被中心极限定理抹平，正因如此它是「静默」的。(5) 在 checkerboard 上，cosine schedule 在少步数时最好（1 步 sliced-W2 $1.75$，linear 为 $2.78$），我们用 $t=0$ 处的边际速度解析地解释了这一排序。(6) minibatch OT 把 CFM 损失从 $8.49$ 降到 $0.12$，轨迹直线度从 $1.062$ 变为 $1.00007$，1 步 Euler 的 sliced-W2 从 $2.74$ 降到 $0.119$，与两组独立真实样本之间的统计下限 $0.119$ 相同；代价是训练慢 19 倍。(7) 在有限训练集上，CFM 损失的精确最优解 100\% 记忆训练点；网络在 $N=16$ 时记忆 $92.7\%$，$N=1024$ 时与「新鲜样本」的基线 $0.467$ 无法区分。泛化来自网络与训练过程，而不是目标函数。每一节末尾总结了对应的面试要点，\cref{sec:interview} 把全部结论整理为推导速记、高频问答、追问链、白板代码与静默 bug 清单。
+本文完成 MIT 6.S184（IAP 2026）Lab 2 的全部编程题与问答题，并在课程要求之外做了 7 组共 63 个可复现的实验任务（每组 3 个随机种子）。实现上，我们给出 Gaussian 条件概率路径（三种 schedule）、线性条件路径、条件 flow matching（CFM）与条件 score matching（CSM）损失、由速度场换算 score 的公式、小批量最优传输（minibatch OT）耦合，以及 ODE/SDE 采样器；并利用「GMM 数据在 Gaussian 路径下的边际仍是 GMM」这一事实，写出精确的边际速度场与边际 score，作为评价网络的参照系。16 个单元测试把每个闭式结论变成断言。我们还发现并修复了 starter 中一个不报错的 bug：SDE 的扩散系数返回 $\sigma z$ 而非 $\sigma$，使每步噪声变成两个高斯的乘积 $\sigma z_1z_2$。主要结论如下。(1) CFM 损失等于一个与参数无关的下界加上真实误差：下界为 $19.56$，训练末损失为 $19.64$，真实误差 $0.113$ 只占损失的 $0.58\%$，分解的相对误差在 $0.51\%$ 以内；因此损失曲线「几乎不降」并不说明没学到东西。(2) 不加权的 score matching 小批量损失的变异系数为 $1.94$，按 $\beta_t^2$ 加权（等价于 $\epsilon$-prediction）后降为 $0.047$，score 的相对误差也从 $0.13$--$0.33$ 降到 $0.06$--$0.17$。(3) 由速度场换算出的 score 在 $t\le0.1$ 时比直接学的 score 准一个数量级（$t=0.01$ 时 $0.0035$），在 $t\to1$ 时反而更差（$0.44$）；我们给出了误差放大系数的解释。(4) SDE 采样时，学到的场在 $\sigma\approx0.5$--$1$ 时 MMD$^2$ 最低，$\sigma_t=\sigma\beta_t$ 比常数 $\sigma$ 更稳健（$\sigma=3$ 时 $0.0056$ 对 $0.0121$）；starter 的乘积噪声 bug 只在 5 步时可见（MMD$^2$ 翻倍），20 步以上被中心极限定理抹平，正因如此它是「静默」的。(5) 在 checkerboard 上，cosine schedule 在少步数时最好（1 步 sliced-W2 $1.75$，linear 为 $2.78$），我们用 $t=0$ 处的边际速度解析地解释了这一排序。(6) minibatch OT 把 CFM 损失从 $8.49$ 降到 $0.12$，轨迹直线度从 $1.062$ 变为 $1.00007$，1 步 Euler 的 sliced-W2 从 $2.74$ 降到 $0.119$，与两组独立真实样本之间的统计下限 $0.119$ 相同；代价是训练慢 19 倍。(7) 在有限训练集上，CFM 损失的精确最优解 100\% 记忆训练点；网络在 $N=16$ 时记忆 $92.7\%$，$N=1024$ 时与「新鲜样本」的基线 $0.467$ 无法区分。泛化来自网络与训练过程，而不是目标函数。针对三个面试追问，我们又做了 24 个任务：(8) 一轮 reflow 把高斯源的 1 步 sliced-W2 从 $2.69$ 降到 $0.150$，与该模型自己的 128 步（$0.148$）相同，但没有达到对真实数据做 OT 的 $0.119$；circles 源的 128 步距离从 $0.191$ 变到 $0.222$，轨迹直了，分布没有变好。(9) 固定 64 个训练点，隐藏层宽度从 16 增到 256，记忆比例从 $0.073$ 升到 $0.567$，而 sliced-W2 只随训练点的抽样变化、不随宽度变化。(10) SDE 全程使用由速度换算的 score 时 MMD$^2$ 为 $0.0104$，全程使用 $\beta_t^2$ 加权的 score 网络为 $0.0024$；只在 $t<0.25$ 使用换算 score 为 $0.0020$，与后者的差别落在 2000 个样本的噪声以内。每一节末尾总结了对应的面试要点，\cref{sec:interview} 把全部结论整理为推导速记、高频问答、追问链、白板代码与静默 bug 清单。
 \end{abstract}
 
 \tableofcontents
@@ -77,7 +77,7 @@ Flow matching\cite{lipman2023flow,liu2023flow,albergo2023building} 与 score-bas
 \begin{enumerate}[leftmargin=*,itemsep=2pt]
   \item \textbf{完成全部作业}。6 个编程题与 Problem 4.3 问答（\cref{sec:answers}），并给出可执行的 notebook（\texttt{lab\_two\_solution}）：运行无报错，内嵌 11 张图，附加的数值检查单元把两种 score 估计与精确 score 对照。
   \item \textbf{可验证的实现}。独立的 Python 包 \texttt{lab2} 与 16 个单元测试（\cref{sec:impl}），并找到 starter 中一个静默 bug（\cref{sec:bug}）。
-  \item \textbf{定量实验}。4 组共 39 个任务，在 7 个 CPU 进程上并行，用时约 18 分钟（\cref{sec:exp}）。
+  \item \textbf{定量实验}。7 组共 63 个任务。前 39 个在 7 个 CPU 进程上并行，用时约 18 分钟；针对面试追问追加的 24 个用时 264 秒（\cref{sec:exp,sec:interview-exp}）。
   \item \textbf{面向面试的整理}（\cref{sec:interview}）。
 \end{enumerate}
 
@@ -387,6 +387,70 @@ Problem 4.3 的问答提到「独立耦合下轨迹交叉、边际场弯曲」�
 \end{itemize}
 \end{takeaway}
 
+\subsection{三个面试追问}\label{sec:interview-exp}
+
+\Cref{sec:coupling,sec:memo,sec:score} 各留下一个追问：不用在线 OT，能不能把轨迹拉直？记忆是容量决定的，还是目标函数决定的？两种 score 各有优势区间，采样时该用哪一个？下面三组实验用同一套指标回答。
+
+\subsubsection{一轮 reflow}
+
+Rectified flow 的做法是：先用独立耦合训出 $u^{(1)}$，再把 $(x_0,\mathrm{ODE}(x_0))$ 当作新的配对，用线性路径重训一轮\cite{liu2023flow,liu2024instaflow}。第二轮拟合的是第一轮生成的分布，不是数据。
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{\figdir/fig09_reflow.pdf}
+\caption{一轮 reflow（每轮 6000 步，MLP $4\times100$，3 个种子）。(a)(b) sliced-W2 随 Euler 步数的变化。绿线是 \cref{sec:coupling} 中 minibatch OT 的结果（8000 步，配对来自真实数据），点线是噪声下限 $0.119$。(c) 直线度减 1。(d)--(f) 128 步轨迹：蓝点为源，红点为终点。}
+\label{fig:reflow}
+\end{figure}
+
+\begin{center}\small
+\begin{tabular}{lcccc}
+\toprule
+ & 直线度 & CFM 末损失 & 1 步 sliced-W2 & 128 步 sliced-W2 \\
+\midrule
+高斯，独立 & 1.052 & 8.55 & 2.69 & 0.136 \\
+高斯，一轮 reflow & 1.000 & 0.0013 & 0.150 & 0.148 \\
+circles，独立 & 3.11 & 22.7 & 1.97 & 0.191 \\
+circles，一轮 reflow & 1.0005 & 0.0079 & 0.222 & 0.223 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+高斯源上，reflow 把 1 步误差拉到与自己的 128 步相同，传输代价保持 $7.66$（独立耦合为 $7.69$）。它没有达到 OT 的 $0.119$，因为 OT 的配对两端都是真实样本，reflow 的终点是第一轮的生成结果，第一轮的 $0.136$ 就是第二轮的上限。circles 源把这件事说得更清楚：128 步的 sliced-W2 从 $0.191$ 变到 $0.222$，少步数看起来「解决了」，多步数略差。少步采样变好，不等于模型更接近数据。
+
+\subsubsection{宽度与记忆}
+
+固定 $N=64$ 个训练点、8000 步、4 层 MLP，只改变隐藏层宽度。
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{\figdir/fig10_width.pdf}
+\caption{(a) 记忆比例随宽度上升，误差棒为 3 个种子的标准差。新鲜样本的基线为 $0.035$，经验分布上的精确最优解为 $1$。(b) 到真实 checkerboard 的 sliced-W2：每条线是同一组 64 个训练点。(c) seed 0 的同一组训练点上，宽度 16 与 256 的样本。}
+\label{fig:width}
+\end{figure}
+
+记忆比例为 $0.073$（宽 16）、$0.123$、$0.194$、$0.361$、$0.567$（宽 256）。sliced-W2 不随宽度变化：seed 0 的五档宽度都在 $0.55$--$0.57$，seed 2 都在 $0.87$--$0.92$。换一组 64 个点，距离可以差 $0.4$；把网络加宽 16 倍，距离不动。\Cref{sec:memo} 里 $N=64$ 的精确最优解 sliced-W2 为 $0.668$，网络已经贴着这个由训练集决定的上限，宽度只决定质量是铺在方格上，还是聚在训练点上。precision 从 $0.824$ 升到 $0.943$，与记忆比例同方向。
+
+\subsubsection{按时间选择 score}
+
+用 4000 步重新训练一个速度场和一个 $\beta_t^2$ 加权的 score 网络。SDE 在 $t<\tau$ 时用换算的 score，在 $t\ge\tau$ 时用 score 网络。$\tau=0$ 表示始终用网络，$\tau=1.01$ 表示始终用换算。
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{\figdir/fig11_score_gate.pdf}
+\caption{(a) $\sigma=2$、300 步的 MMD$^2$ 随门限 $\tau$ 的变化。(b) 同一次训练里，两种 score 相对精确场的误差。}
+\label{fig:gate}
+\end{figure}
+
+两种估计的交叉与 \cref{fig:pert} 一致：换算的 score 在 $t=0.05$ 时相对误差 $0.025$，score 网络为 $0.058$；$t=0.95$ 时分别为 $0.515$ 与 $0.194$。采样上，常数 $\sigma$ 时始终用换算 score 的 MMD$^2$ 为 $0.0104$，始终用 score 网络为 $0.0024$，$\tau=0.25$ 为 $0.0020$。后两个差别小于 2000 个样本的 MMD 噪声（约 $1.1\times10^{-3}$），所以不能说门限优于 score 网络；能说的是，换算 score 不能用到数据端。把噪声改成 $\sigma\beta_t$ 后，始终换算的代价从 $0.0104$ 降到 $0.0055$，因为 $\beta_t\to0$ 时最差的那段 score 不再被注入。
+
+\begin{takeaway}[（三个追问）]
+\begin{itemize}[leftmargin=*,itemsep=0pt]
+  \item reflow 把少步误差拉到「第一轮多步误差」的水平，上界是第一轮的生成分布，不是数据。OT 的上界是数据，因为它配对的是真实样本。
+  \item 在小训练集上，宽度控制记忆，不控制到真实分布的距离。距离由训练点决定。
+  \item 两种 score 的优势区间不同，但采样误差由数据端主导。换算 score 只在 $t$ 小的时候安全；$\sigma_t=\sigma\beta_t$ 能减轻用错的代价。
+\end{itemize}
+\end{takeaway}
+
 %=====================================================================
 \section{面试视角：把 Lab 2 讲成能力}\label{sec:interview}
 %=====================================================================
@@ -448,6 +512,9 @@ E & 采样结果有噪点或离群点怎么排查？ & 换精确场跑同一采�
 E & 一个噪声 bug 方差正确，怎么发现？ & 检验单步增量的峰度（乘积噪声为 9）。多步后它会被中心极限定理平均掉：5 步时 MMD$^2$ 翻倍，20 步以上不可见。 \\
 E & 指标出现负值或异常大怎么办？ & 无偏 MMD$^2$ 可能为负，要报告统计噪声（这里约 $1.1\times10^{-3}$）；相对误差在分母接近 0 时没有意义（$t=0.01$ 时速度场相对误差为 33）。 \\
 E & 如何测量记忆？ & 计算生成样本到最近训练点的距离比例，并与新鲜样本的基线对照；只看分布距离会遗漏（$N=1024$ 时网络与精确最优解的 sliced-W2 几乎相同）。 \\
+R & reflow 一轮之后，1 步就够了吗？ & 1 步会追上这个模型自己的多步，不会追上数据。高斯源：$2.69\to0.150$，而其 128 步是 $0.136$；OT 对真实配对做到 $0.119$。circles 源的 128 步从 $0.191$ 变到 $0.222$。 \\
+R & 网络加宽，泛化会变好吗？ & 在 $N=64$ 上不会。记忆比例从 $0.073$ 升到 $0.567$，sliced-W2 只随 64 个训练点的抽样变化（三组点相差约 $0.4$），同一组点上宽度从 16 到 256 不动。 \\
+R & 速度换算的 score 和 score 网络，采样时用哪个？ & 数据端用 score 网络。始终换算的 MMD$^2$ 为 $0.0104$，始终用网络为 $0.0024$。只在 $t<0.25$ 换算得到 $0.0020$，与 $0.0024$ 的差在采样噪声内。 \\
 \end{longtable}
 }
 
@@ -456,7 +523,7 @@ E & 如何测量记忆？ & 计算生成样本到最近训练点的距离比例�
 \begin{description}[leftmargin=1em,itemsep=2pt,font=\normalfont\bfseries]
   \item[链 1：目标函数。] 为什么可以回归条件速度？$\to$ 两个损失为什么梯度相同？$\to$ 下界是什么，等于多少？$\to$ 怎样降低下界（OT 耦合、条件信息）？$\to$ 下界为 0 时意味着什么（确定性配对，可以 1 步生成）？
   \item[链 2：参数化。] score、$\epsilon$、$x_0$、速度之间怎么换算？$\to$ 为什么 $\beta^2$ 加权等价于 $\epsilon$-prediction？$\to$ 换算时误差在哪里被放大？$\to$ 为什么大模型普遍使用 $v$/速度参数化\cite{salimans2022progressive,esser2024scaling}？
-  \item[链 3：采样。] ODE 和 SDE 采样怎么选？$\to$ $\sigma$ 的最优值为何存在？$\to$ 为什么噪声要随 $\beta_t$ 退出？$\to$ 少步数时 schedule 如何影响 1 步结果？$\to$ 怎样真正做到 1 步（reflow、蒸馏、consistency\cite{liu2024instaflow,song2023consistency,frans2025one}）？
+  \item[链 3：采样。] ODE 和 SDE 采样怎么选？$\to$ $\sigma$ 的最优值为何存在？$\to$ 为什么噪声要随 $\beta_t$ 退出？$\to$ 少步数时 schedule 如何影响 1 步结果？$\to$ 怎样真正做到 1 步？一轮 reflow 把高斯源的 1 步 sliced-W2 从 $2.69$ 收到 $0.150$，上限是第一轮自己的 128 步 $0.136$，而不是数据（\cref{fig:reflow}）；蒸馏和 consistency 模型是这条链的下一步\cite{liu2024instaflow,song2023consistency,frans2025one}。
   \item[链 4：泛化。] 最优解会记忆吗？$\to$ 那为什么模型能泛化？$\to$ 怎么测记忆？$\to$ 高维中有什么后果（训练数据泄露\cite{carlini2023extracting}）？
 \end{description}
 
@@ -508,10 +575,10 @@ $\dot\beta_t$ 符号写反（$\beta_t$ 是递减的） & 样本向外发散，�
 \subsection{研究向的开放问题}
 
 \begin{enumerate}[leftmargin=*,itemsep=1pt]
-  \item \textbf{按 $t$ 选择 score 来源。}\Cref{fig:pert} 显示换算的 score 在小 $t$ 处更准，加权 CSM 在大 $t$ 处更准。按 $t$ 混合两者，或联合训练速度与 score 两个头，能否在 SDE 采样上同时获益？
+  \item \textbf{按 $t$ 选择 score 来源。}\Cref{fig:gate} 说明门限混合没有显著超过单独的 score 网络，差距在采样噪声以内。剩下的问题是：两个头联合训练、并让损失权重随 $t$ 变化，是否能在数据端同时降低两种误差？
   \item \textbf{最优 $\sigma_t$ 的形状。}在已知误差的场上（精确场加可控扰动），能否推出最优 $\sigma_t$ 与 score 误差的关系，并与 EDM 的 $S_{\text{churn}}$ 经验设置对照\cite{karras2022elucidating}？
   \item \textbf{schedule 与少步数。}1 步结果由 $(\dot\alpha_0,\dot\beta_0/\beta_0)$ 决定。能否把 $k$ 步 Euler 的误差写成 schedule 的泛函并直接优化，与 kinetic-optimal 路径\cite{shaul2023kinetic}比较？
-  \item \textbf{记忆的转折点。}记忆比例在 $N=256$ 到 $1024$ 之间消失。转折点如何随网络宽度、训练步数和维度变化？是否与 Kadkhodaie 等人观察到的泛化转变一致\cite{kadkhodaie2024generalization}？
+  \item \textbf{记忆的转折点。}固定 $N=64$ 时，宽度从 16 到 256 把记忆比例从 $0.073$ 抬到 $0.567$，sliced-W2 不变（\cref{fig:width}）。$N$ 与宽度的乘积是否决定记忆，以及这个关系在高维中是否还在，仍然没有测。Kadkhodaie 等人\cite{kadkhodaie2024generalization}讨论的是图像上的几何适应，不是这个二维网格。
 \end{enumerate}
 
 %=====================================================================
@@ -531,7 +598,7 @@ $\dot\beta_t$ 符号写反（$\beta_t$ 是递减的） & 样本向外发散，�
 cd solutions/iap2026/lab2-flow-score
 python -m pytest -q tests          # 16 passed, ~9 s
 python build_notebook.py           # build + execute lab_two_solution.ipynb
-python run_experiments.py --workers 7   # 39 jobs, ~18 min on 8 CPU cores
+python run_experiments.py --workers 7   # 63 jobs; the last 24 are reflow, width, blend (~4 min)
 python make_figures.py             # 8 figures + artifacts/summary.json
 cd ../../../reports/lab2 && latexmk -xelatex lab2_report.tex
 \end{lstlisting}

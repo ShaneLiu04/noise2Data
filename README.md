@@ -45,7 +45,7 @@
 
 ## Lab 2：Flow Matching 与 Score Matching
 
-[Lab 2 实现](solutions/iap2026/lab2-flow-score/README.md)包括 16 个测试、一份已执行的 notebook（修复了 starter 中一个不报错的噪声 bug）、39 个实验任务和 8 张图，另有一份 [22 页报告](reports/lab2/lab2_report.pdf)。参照系是 GMM 下精确的边际速度与 score，所以能把损失拆成「下界 + 真实误差」，把网络误差和采样器误差分开。
+[Lab 2 实现](solutions/iap2026/lab2-flow-score/README.md)包括 16 个测试、一份已执行的 notebook（修复了 starter 中一个不报错的噪声 bug）、63 个实验任务和 11 张图，另有一份 [26 页报告](reports/lab2/lab2_report.pdf)。参照系是 GMM 下精确的边际速度与 score，所以能把损失拆成「下界 + 真实误差」，把网络误差和采样器误差分开。
 
 ![loss](solutions/iap2026/lab2-flow-score/artifacts/figures/fig02_loss_decomposition.png)
 
@@ -58,6 +58,9 @@
 | starter 的 `σ z₁z₂` 噪声 bug 被中心极限定理掩盖 | 5 步时 MMD² 翻倍，20 步以上不可见 |
 | minibatch OT 去掉损失下界、拉直轨迹 | 损失 8.49 → 0.12；直线度 1.062 → 1.00007；1 步 SW2 2.74 → 0.119（噪声下限） |
 | CFM 的最优解记忆训练集，网络不一定 | 精确最优解 100% 记忆；网络 `N=16` 时 92.7%，`N=1024` 时与基线相同 |
+| 一轮 reflow 追上的是自己的多步 | 高斯源 1 步 SW2 2.69 → 0.150，该模型 128 步是 0.136；circles 源 128 步 0.191 → 0.222 |
+| 加宽只增加记忆 | N=64：宽 16 记忆 7.3%，宽 256 记忆 56.7%；同一组训练点上 sliced W2 不动 |
+| 换算 score 不能用到数据端 | 全程换算 MMD² 0.0104，全程用 score 网络 0.0024 |
 
 ![coupling](solutions/iap2026/lab2-flow-score/artifacts/figures/fig07_coupling.png)
 
@@ -68,8 +71,8 @@
 | 报告 | 内容 |
 | --- | --- |
 | [Lab 1 报告](reports/lab1/lab1_report.pdf) | 中文，ctexart，24 页：实现、作业问答、14 张图逐图讲解、面试材料一章、附录推导 |
-| [Lab 2 报告](reports/lab2/lab2_report.pdf) | 中文，ctexart，22 页：实现、作业问答与 starter bug、8 张图逐图讲解、面试材料一章（20 道问答、4 条追问链、白板代码、静默 bug）、附录推导 |
-| [面试向知识综述](reports/survey/survey.pdf) | IEEE Transactions 双栏，8 页，77 篇引用：从 SDE、flow matching、score、CFG、潜空间、快速采样、离散生成、评测到工程排错，附高频问答和静默 bug 表 |
+| [Lab 2 报告](reports/lab2/lab2_report.pdf) | 中文，ctexart，26 页：实现、作业问答与 starter bug、11 张图逐图讲解、面试材料一章（问答、追问链、白板代码、静默 bug）、附录推导 |
+| [面试向知识综述](reports/survey/survey.pdf) | IEEE Transactions 双栏，9 页，77 篇引用：从 SDE、flow matching、score、CFG、潜空间、快速采样、离散生成、评测到工程排错，附高频问答和静默 bug 表 |
 
 源文件和编译方法见 [`reports/`](reports/README.md)。
 

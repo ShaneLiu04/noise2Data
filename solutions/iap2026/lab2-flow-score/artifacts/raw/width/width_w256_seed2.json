@@ -1,0 +1,1 @@
+{"width": 256, "n_train": 64, "final_loss": 7.531999301910401, "net": {"memo": 0.5726666450500488, "sw2": 0.9181391000747681, "precision": 0.9663333296775818}, "baseline_memo": 0.03566666692495346, "job": {"family": "width", "width": 256, "seed": 2, "steps": 8000, "name": "width_w256_seed2"}, "wall_seconds": 170.54536510026082}

@@ -1,6 +1,6 @@
 """Lab 2 extended experiments. One JSON per job in artifacts/raw/<family>/.
 
-    python run_experiments.py [--workers 8] [--only fm_sm,paths,coupling,memo]
+    python run_experiments.py [--workers 8] [--only fm_sm,paths,coupling,memo,reflow,width,blend]
 """
 
 from __future__ import annotations
@@ -275,7 +275,126 @@ def run_memo(job):
     return out
 
 
-RUNNERS = {"fm_sm": run_fm_sm, "paths": run_paths, "coupling": run_coupling, "memo": run_memo}
+# --------------------------------------------------------------------------- 5. one reflow step vs the independent coupling
+
+
+def run_reflow(job):
+    """Train on independent pairs, then retrain on (x0, ODE(x0)) (Liu et al., rectified flow)."""
+    torch = _setup(job["seed"])
+    from lab2 import core
+
+    data = core.Checkerboard()
+    source = core.Gaussian.isotropic(2, 1.0) if job["source"] == "gauss" else core.Circles()
+    path = core.LinearPath(source, data)
+    g = torch.Generator().manual_seed(job["seed"])
+    hidden = (100, 100, 100, 100)
+    model = core.MLPField(2, hidden)
+    losses = core.train(model, lambda: core.cfm_loss(model, path, 512, g), job["steps"])
+    loss1 = sum(losses[-200:]) / 200
+    with torch.no_grad():
+        rows1, straight1, cost1, traj1 = _eval_flow(model, source, data, g)
+        x0 = source.sample(8192, generator=g)
+        x1 = core.sample_ode(model, x0, 128)
+    model2 = core.MLPField(2, hidden)
+
+    def reflow_loss():
+        idx = torch.randint(0, len(x0), (512,), generator=g)
+        a, b = x0[idx], x1[idx]
+        t = torch.rand(512, 1, generator=g)
+        return ((model2((1 - t) * a + t * b, t) - (b - a)) ** 2).sum(1).mean()
+
+    losses2 = core.train(model2, reflow_loss, job["steps"])
+    with torch.no_grad():
+        rows2, straight2, cost2, traj2 = _eval_flow(model2, source, data, g)
+    keep = job["seed"] == 0
+    return {"round1": {"rows": rows1, "straightness": straight1, "cost": cost1, "final_loss": loss1,
+                       "traj": traj1[:40, ::4].tolist() if keep else None},
+            "reflow": {"rows": rows2, "straightness": straight2, "cost": cost2,
+                       "final_loss": sum(losses2[-200:]) / 200,
+                       "traj": traj2[:40, ::4].tolist() if keep else None}}
+
+
+# --------------------------------------------------------------------------- 6. memorisation vs width, N fixed
+
+
+def run_width(job):
+    """Same protocol as run_memo with N=64, sweeping MLP width. Capacity is the regulariser."""
+    torch = _setup(job["seed"])
+    from lab2 import core, metrics
+
+    data = core.Checkerboard()
+    g = torch.Generator().manual_seed(job["seed"])
+    N, w = 64, job["width"]
+    train_pts = data.sample(N, generator=torch.Generator().manual_seed(77 + job["seed"]))
+    path = core.GaussianPath(core.FiniteSet(train_pts), core.LinearSchedule())
+    ref = data.sample(3000, generator=torch.Generator().manual_seed(4242))
+    delta = 0.1
+
+    def memo_frac(xs):
+        return (torch.cdist(xs, train_pts).min(1).values < delta).float().mean().item()
+
+    model = core.MLPField(2, (w, w, w, w))
+    losses = core.train(model, lambda: core.cfm_loss(model, path, 1000, g), job["steps"])
+    with torch.no_grad():
+        xs = core.sample_ode(model, torch.randn(3000, 2, generator=g), 128)
+        fresh = data.sample(3000, generator=g)
+    out = {"width": w, "n_train": N, "final_loss": sum(losses[-200:]) / 200,
+           "net": {"memo": memo_frac(xs), "sw2": metrics.sliced_w2(xs, ref),
+                   "precision": data.inside(xs).float().mean().item()},
+           "baseline_memo": memo_frac(fresh)}
+    if job["seed"] == 0:
+        out["samples"] = xs[:800].tolist()
+        out["train_pts"] = train_pts.tolist()
+    return out
+
+
+# --------------------------------------------------------------------------- 7. which score to trust, as a function of t
+
+
+def run_blend(job):
+    """Train a velocity and a beta^2-weighted score, then gate the SDE's score at a threshold tau."""
+    torch = _setup(job["seed"])
+    from lab2 import core
+    from lab2.metrics import mmd_rbf
+
+    gmm = _gmm()
+    path = core.GaussianPath(gmm, core.SqrtSchedule())
+    g = torch.Generator().manual_seed(job["seed"])
+    flow, score = core.MLPField(2), core.MLPField(2)
+    core.train(flow, lambda: core.cfm_loss(flow, path, 1000, g), job["steps"])
+    core.train(score, lambda: core.csm_loss(score, path, 1000, g, weighting="beta2"), job["steps"])
+
+    def blended(tau):
+        def fn(x, t):
+            s_flow = path.score_from_velocity(flow(x, t), x, t)
+            s_net = score(x, t)
+            use_net = (t >= tau).float()
+            return use_net * s_net + (1 - use_net) * s_flow
+        return fn
+
+    ge = torch.Generator().manual_seed(2000 + job["seed"])
+    ref = gmm.sample(2000, generator=ge)
+    taus = (0.0, 0.25, 0.5, 0.75, 1.01)
+    rows = []
+    with torch.no_grad():
+        for tau in taus:
+            for sched, beta in (("const", None), ("beta", path.s.beta)):
+                xs = core.sample_sde(flow, blended(tau), torch.randn(2000, 2, generator=g), 300, 2.0, beta=beta, generator=g)
+                rows.append({"tau": tau, "sched": sched, "mmd": mmd_rbf(xs, ref)})
+        per_t = []
+        for tv in (0.05, 0.2, 0.5, 0.8, 0.95):
+            zz = gmm.sample(4000, generator=ge)
+            tt = torch.full((4000, 1), tv)
+            xx = path.sample_conditional(zz, tt, ge)
+            st = path.marginal_score(xx, tt)
+            rel = lambda est: ((est - st).norm(dim=1).mean() / st.norm(dim=1).mean()).item()  # noqa: E731
+            per_t.append({"t": tv, "from_flow": rel(path.score_from_velocity(flow(xx, tt), xx, tt)),
+                          "score_beta2": rel(score(xx, tt))})
+    return {"rows": rows, "per_t": per_t}
+
+
+RUNNERS = {"fm_sm": run_fm_sm, "paths": run_paths, "coupling": run_coupling, "memo": run_memo,
+           "reflow": run_reflow, "width": run_width, "blend": run_blend}
 
 
 def jobs():
@@ -288,8 +407,15 @@ def jobs():
                      "name": f"coupling_{src}_{cp}_seed{s}"} for s in SEEDS]
     for n in (16, 64, 256, 1024, 0):
         out += [{"family": "memo", "n_train": n, "seed": s, "steps": 10000, "name": f"memo_N{n}_seed{s}"} for s in SEEDS]
-    weight = {"fm_sm": 5, "coupling": 4, "memo": 3, "paths": 2}
-    return sorted(out, key=lambda j: -weight[j["family"]])
+    for src in ("gauss", "circles"):
+        out += [{"family": "reflow", "source": src, "seed": s, "steps": 6000,
+                 "name": f"reflow_{src}_seed{s}"} for s in SEEDS]
+    for w in (16, 32, 64, 128, 256):
+        out += [{"family": "width", "width": w, "seed": s, "steps": 8000,
+                 "name": f"width_w{w}_seed{s}"} for s in SEEDS]
+    out += [{"family": "blend", "seed": s, "steps": 4000, "name": f"blend_seed{s}"} for s in SEEDS]
+    weight = {"fm_sm": 5, "coupling": 4, "memo": 3, "paths": 2, "reflow": 6, "blend": 7, "width": 8}
+    return sorted(out, key=lambda j: (-weight[j["family"]], -j.get("width", 0)))
 
 
 def execute(job):

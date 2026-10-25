@@ -35,7 +35,7 @@
 | `python run_experiments.py --only mala,annealed,reverse_diffusion` | 189 个扩展任务，8 进程，99 s；日志 `artifacts_run_ext.log` |
 | `python make_figures.py` | 14 张图（PNG 和 PDF）以及 `artifacts/summary.json` |
 | 结果与理论对照 | OU 在 `θh=1.95` 时方差 20.16（理论 20）；ULA 模式内 RMS 与理论相差 2% 以内；Kramers 斜率 0.466（理论 0.5）；MALA 的 RMS 在 `h≤1.6` 时为 0.735–0.754（真值 0.75）；退火与反向 diffusion 的权重 TV 降到 0.01–0.03（统计下限约 0.017） |
-| `latexmk -xelatex` | `lab1_report.pdf` 24 页，`survey.pdf` 8 页，无未定义的引用 |
+| `latexmk -xelatex` | `lab1_report.pdf` 24 页；`survey.pdf` 现为 9 页（补入 Lab 2 的 reflow 段落后重编），无未定义的引用 |
 
 ## Lab 2（2026-10-25，本地 CPU）
 
@@ -46,4 +46,6 @@
 | `python run_experiments.py --workers 7` | 39 个任务，1066 s，无失败；日志 `artifacts_run.log` |
 | `python make_figures.py` | 8 张图（PNG 和 PDF）以及 `artifacts/summary.json` |
 | 结果与理论对照 | 损失 − 下界与真实误差的相对差 ≤ 0.51%；精确场下 SDE 的 MMD² 都在 2000 样本噪声（1.1e-3）内；1 步 Euler 的 schedule 排序与 `u_0` 的闭式预测一致；OT 1 步 SW2 0.119 等于数据对数据的下限 0.119 |
-| `latexmk -xelatex` | `lab2_report.pdf` 22 页，无未定义的引用 |
+| `latexmk -xelatex` | `lab2_report.pdf` 26 页，无未定义的引用 |
+| `python run_experiments.py --workers 7 --only reflow,width,blend` | 24 个任务，264 s，无失败；日志 `artifacts_run_iv.log` |
+| 结果与预期机制对照 | 高斯源一轮 reflow 后 1 步 SW2 0.150，与自身 128 步 0.148 一致，差于对真实数据做 OT 的 0.119；circles 源 128 步从 0.191 变到 0.222。N=64 时记忆比例随宽度从 0.073 升到 0.567，同一训练点上的 sliced W2 不随宽度变化。全程换算 score 的 MMD² 0.0104，全程用 score 网络 0.0024 |

@@ -33,7 +33,8 @@
 - [x] `lab2` 包：三种 schedule、Gaussian / 线性路径、GMM 下精确的边际速度与 score、CFM / CSM（`β²` 加权）、minibatch OT、ODE / SDE 采样；16 个测试
 - [x] 官方 notebook 填空并执行（`lab_two_solution.ipynb`），修复 starter 的 `σ z₁z₂` 噪声 bug，单独训练的 score 网络与换算 score 对照精确 score
 - [x] 39 个实验任务、8 张图：损失分解、各 `t` 的 score 误差、SDE 的 `σ` 与噪声 schedule、乘积噪声 bug、schedule 与少步数、OT 耦合、记忆与泛化
-- [x] [Lab 2 报告](reports/lab2/lab2_report.pdf)（22 页，含面试章节），综述同步补充
+- [x] [Lab 2 报告](reports/lab2/lab2_report.pdf)（含面试章节），综述同步补充
+- [x] 面试追问的三组实验（24 个任务）：一轮 reflow、宽度对记忆、按时间选择 score；写进报告、作品集故事 7–10 和题库 Q21–Q25
 
 ## 面试出口
 

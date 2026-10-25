@@ -25,6 +25,18 @@ loss.backward(); opt.step(); opt.zero_grad()
 
 实现：[`fmlab/train.py`](../solutions/iap2026/toy-suite/fmlab/train.py) 的 `train_cfm`。
 
+追问「怎样做到 1 步生成」时，在这段后面加 reflow 的第二轮。配对来自第一轮的 ODE，目标仍是端点差，不除以 `1−t`：
+
+```python
+x0 = sample_source(N)
+x1 = euler(model, x0, n=128)          # 停梯度
+a, b = x0[idx], x1[idx]
+x = (1 - t) * a + t * b
+loss = (model2(x, t) - (b - a)).pow(2).sum(1).mean()
+```
+
+第二轮的 1 步误差会接近第一轮的多步误差，不会超过它。Lab 2 里高斯源是 0.150 对 0.136，circles 源多步反而从 0.191 变到 0.222。
+
 ## 2. Euler 和 Heun
 
 ```python

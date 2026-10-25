@@ -8,9 +8,9 @@
 | [`lab2/metrics.py`](lab2/metrics.py) | RBF-MMD²（无偏，可为负）、sliced W2、模式占比 TV |
 | [`tests/test_lab2.py`](tests/test_lab2.py) | 16 个测试：schedule 导数、条件 score 与 autograd 一致、精确边际场生成数据、CFM 下界、`σ=0` 时 SDE 等于 ODE、乘积噪声峰度为 9 等 |
 | [`lab_two_solution.ipynb`](lab_two_solution.ipynb) | 由 `build_notebook.py` 从 starter 生成并执行：填空代码、starter bug 修复、中文问答、与精确 score 的数值对照；无报错，内嵌 11 张图 |
-| `run_experiments.py` / `make_figures.py` | 39 个实验任务（7 进程，约 18 分钟）与 8 张图 |
+| `run_experiments.py` / `make_figures.py` | 63 个实验任务（前 39 个约 18 分钟，后 24 个约 4 分钟）与 11 张图 |
 | [`artifacts/summary.json`](artifacts/summary.json) | 所有图背后的汇总数字，原始 JSON 在 `artifacts/raw/` |
-| [报告 PDF](../../../reports/lab2/lab2_report.pdf) | 22 页中文 LaTeX 报告：逐图讲解，另有一章面试材料（推导速记、20 道问答、追问链、白板代码、静默 bug） |
+| [报告 PDF](../../../reports/lab2/lab2_report.pdf) | 26 页中文 LaTeX 报告：逐图讲解，另有一章面试材料（推导速记、问答、追问链、白板代码、静默 bug） |
 
 ## 复现
 
@@ -108,3 +108,30 @@ OT 让条件速度几乎由 `x` 决定，损失下界随之消失，1 步就到�
 | CFM 精确最优解 | 1.0 | 1.0 | 1.0 | 1.0 |
 
 CFM 在经验分布上的最优解 100% 记忆训练集；网络在 `N=1024` 时与基线不可区分。泛化来自网络和训练过程，不来自目标函数。记忆比例随训练步数持续上升（`N=16`：0.13 → 0.93）。
+
+### 8. 一轮 reflow：追上的是自己的多步
+
+![reflow](artifacts/figures/fig09_reflow.png)
+
+每轮 6000 步。绿线是第 6 节的 minibatch OT（8000 步，配对来自真实数据）。
+
+| | 直线度 | 1 步 SW2 | 128 步 SW2 |
+| --- | --- | --- | --- |
+| 高斯，独立 | 1.052 | 2.69 | 0.136 |
+| 高斯，一轮 reflow | 1.000 | 0.150 | 0.148 |
+| circles，独立 | 3.11 | 1.97 | 0.191 |
+| circles，一轮 reflow | 1.0005 | 0.222 | 0.223 |
+
+reflow 的第二轮拟合第一轮生成的分布，所以上限是第一轮的多步误差，不是数据。circles 上少步变好、多步变差。传输代价不变（高斯源 7.69 对 7.66）。
+
+### 9. 宽度只改变记忆
+
+![width](artifacts/figures/fig10_width.png)
+
+N=64，8000 步。记忆比例：宽 16 为 0.073，宽 256 为 0.567（精确最优解是 1，新鲜数据 0.035）。同一组 64 个点上，sliced W2 不随宽度变化（seed 0 全程 0.55–0.57）；换一组点，三条曲线可以差 0.4。
+
+### 10. 换算 score 不能用到数据端
+
+![gate](artifacts/figures/fig11_score_gate.png)
+
+σ=2、300 步。全程换算 score 的 MMD² 是 0.0104，全程用 β² 加权的 score 网络是 0.0024，只在 t<0.25 换算是 0.0020。后两个的差在 2000 样本的噪声（约 0.001）里。σ_t=σβ_t 时，全程换算的代价降到 0.0055。
