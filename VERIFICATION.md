@@ -36,3 +36,14 @@
 | `python make_figures.py` | 14 张图（PNG 和 PDF）以及 `artifacts/summary.json` |
 | 结果与理论对照 | OU 在 `θh=1.95` 时方差 20.16（理论 20）；ULA 模式内 RMS 与理论相差 2% 以内；Kramers 斜率 0.466（理论 0.5）；MALA 的 RMS 在 `h≤1.6` 时为 0.735–0.754（真值 0.75）；退火与反向 diffusion 的权重 TV 降到 0.01–0.03（统计下限约 0.017） |
 | `latexmk -xelatex` | `lab1_report.pdf` 24 页，`survey.pdf` 8 页，无未定义的引用 |
+
+## Lab 2（2026-10-25，本地 CPU）
+
+| 检查 | 结果 |
+| --- | --- |
+| `python -m pytest -q solutions/iap2026/lab2-flow-score/tests` | 16 个测试通过，约 9 s |
+| `python build_notebook.py` | 80 个单元，无报错，内嵌 11 张图；对照精确 score 的相对误差：score matching 0.230 / 0.309 / 0.361，速度换算 0.045 / 0.081 / 0.344（`t`=0.1 / 0.5 / 0.9）；日志 `nb_build.log` |
+| `python run_experiments.py --workers 7` | 39 个任务，1066 s，无失败；日志 `artifacts_run.log` |
+| `python make_figures.py` | 8 张图（PNG 和 PDF）以及 `artifacts/summary.json` |
+| 结果与理论对照 | 损失 − 下界与真实误差的相对差 ≤ 0.51%；精确场下 SDE 的 MMD² 都在 2000 样本噪声（1.1e-3）内；1 步 Euler 的 schedule 排序与 `u_0` 的闭式预测一致；OT 1 步 SW2 0.119 等于数据对数据的下限 0.119 |
+| `latexmk -xelatex` | `lab2_report.pdf` 22 页，无未定义的引用 |

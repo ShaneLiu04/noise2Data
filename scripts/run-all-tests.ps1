@@ -12,4 +12,5 @@ python -m pytest -q solutions/iap2026/toy-suite/tests
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
 python -m pytest -q solutions/iap2026/lab1-odes-sdes/tests
+python -m pytest -q solutions/iap2026/lab2-flow-score/tests
 exit $LASTEXITCODE

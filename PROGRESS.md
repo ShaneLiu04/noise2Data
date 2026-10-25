@@ -26,7 +26,14 @@
 - [x] 官方 notebook 填空并执行（`lab_one_solution.ipynb`，中文问答）
 - [x] 309 个实验任务、14 张图：收敛阶、稳定域、Langevin 收敛、ULA 偏差、Kramers 亚稳态、score 成本、MALA、退火 Langevin、微型 diffusion（SDE / ODE × 网格）
 - [x] 报告中的面试章节：推导速记、20 道问答、追问链、白板代码、静默 bug、开放问题
-- [x] [Lab 1 报告](reports/lab1/lab1_report.pdf)与[面试向综述](reports/survey/survey.pdf)（LaTeX，69 篇引用）
+- [x] [Lab 1 报告](reports/lab1/lab1_report.pdf)与[面试向综述](reports/survey/survey.pdf)（LaTeX，77 篇引用）
+
+## Lab 2（[实现](solutions/iap2026/lab2-flow-score/README.md)）
+
+- [x] `lab2` 包：三种 schedule、Gaussian / 线性路径、GMM 下精确的边际速度与 score、CFM / CSM（`β²` 加权）、minibatch OT、ODE / SDE 采样；16 个测试
+- [x] 官方 notebook 填空并执行（`lab_two_solution.ipynb`），修复 starter 的 `σ z₁z₂` 噪声 bug，单独训练的 score 网络与换算 score 对照精确 score
+- [x] 39 个实验任务、8 张图：损失分解、各 `t` 的 score 误差、SDE 的 `σ` 与噪声 schedule、乘积噪声 bug、schedule 与少步数、OT 耦合、记忆与泛化
+- [x] [Lab 2 报告](reports/lab2/lab2_report.pdf)（22 页，含面试章节），综述同步补充
 
 ## 面试出口
 
@@ -36,7 +43,8 @@
 
 ## 还没做
 
-- [ ] 官方 notebook：Lab 2 单独训练的 score 网络，Lab 3 的 MNIST、VAE、DiT
+- [ ] 官方 notebook：Lab 3 的 MNIST、VAE、DiT
+- [ ] Lab 2：按 `t` 混合换算 score 与 CSM score；记忆转折点随网络宽度与维度的变化
 - [ ] 余弦 schedule 的优势在调整时间网格后是否还在
 - [ ] 128 步时 SDE 略差于 ODE 的原因（对 score 换算做消融）
 - [ ] 离散实验换成带注意力的后验网络

@@ -43,12 +43,33 @@
 
 ![reverse](solutions/iap2026/lab1-odes-sdes/artifacts/figures/fig13_reverse_diffusion.png)
 
-## 两份 LaTeX 报告
+## Lab 2：Flow Matching 与 Score Matching
+
+[Lab 2 实现](solutions/iap2026/lab2-flow-score/README.md)包括 16 个测试、一份已执行的 notebook（修复了 starter 中一个不报错的噪声 bug）、39 个实验任务和 8 张图，另有一份 [22 页报告](reports/lab2/lab2_report.pdf)。参照系是 GMM 下精确的边际速度与 score，所以能把损失拆成「下界 + 真实误差」，把网络误差和采样器误差分开。
+
+![loss](solutions/iap2026/lab2-flow-score/artifacts/figures/fig02_loss_decomposition.png)
+
+| 结论 | 数字 |
+| --- | --- |
+| CFM 损失 = 与 θ 无关的下界 + 真实误差 | 下界 19.56，末损失 19.64，真实误差 0.113（占 0.58%） |
+| score matching 要按 `β²` 加权（即 ε-prediction） | 小批量损失变异系数 1.94 → 0.047；score 误差降 2–3 倍 |
+| 速度换算的 score 在 `t→0` 很准，`t→1` 被放大 | `t=0.01`：0.0035；`t=0.99`：0.44 |
+| SDE 的 `σ` 有最优值，噪声要随 `β_t` 退出 | ODE 0.0061，`σ=0.5` 0.0032，`σ=3` 常数 0.012 / `σβ_t` 0.0056（MMD²） |
+| starter 的 `σ z₁z₂` 噪声 bug 被中心极限定理掩盖 | 5 步时 MMD² 翻倍，20 步以上不可见 |
+| minibatch OT 去掉损失下界、拉直轨迹 | 损失 8.49 → 0.12；直线度 1.062 → 1.00007；1 步 SW2 2.74 → 0.119（噪声下限） |
+| CFM 的最优解记忆训练集，网络不一定 | 精确最优解 100% 记忆；网络 `N=16` 时 92.7%，`N=1024` 时与基线相同 |
+
+![coupling](solutions/iap2026/lab2-flow-score/artifacts/figures/fig07_coupling.png)
+
+![memo](solutions/iap2026/lab2-flow-score/artifacts/figures/fig08_memorisation.png)
+
+## 三份 LaTeX 报告
 
 | 报告 | 内容 |
 | --- | --- |
 | [Lab 1 报告](reports/lab1/lab1_report.pdf) | 中文，ctexart，24 页：实现、作业问答、14 张图逐图讲解、面试材料一章、附录推导 |
-| [面试向知识综述](reports/survey/survey.pdf) | IEEE Transactions 双栏，8 页，69 篇引用：从 SDE、flow matching、score、CFG、潜空间、快速采样、离散生成、评测到工程排错，附高频问答和静默 bug 表 |
+| [Lab 2 报告](reports/lab2/lab2_report.pdf) | 中文，ctexart，22 页：实现、作业问答与 starter bug、8 张图逐图讲解、面试材料一章（20 道问答、4 条追问链、白板代码、静默 bug）、附录推导 |
+| [面试向知识综述](reports/survey/survey.pdf) | IEEE Transactions 双栏，8 页，77 篇引用：从 SDE、flow matching、score、CFG、潜空间、快速采样、离散生成、评测到工程排错，附高频问答和静默 bug 表 |
 
 源文件和编译方法见 [`reports/`](reports/README.md)。
 
@@ -80,7 +101,7 @@ OU 的稳态方差是 `σ²/(2θ)`。600×1000 的 RGB 图是 1,800,000 维，�
 
 ```bash
 python notes/check_notes.py
-python -m pytest -q experiments/checks solutions/iap2026/toy-suite/tests solutions/iap2026/lab1-odes-sdes/tests
+python -m pytest -q experiments/checks solutions/iap2026/toy-suite/tests solutions/iap2026/lab1-odes-sdes/tests solutions/iap2026/lab2-flow-score/tests
 cd solutions/iap2026/toy-suite
 python run_experiments.py          # 约 20 分钟，8 进程
 python make_figures.py
@@ -95,6 +116,7 @@ Windows 上可以直接运行 `scripts/run-all-tests.ps1` 和 `scripts/check-rep
 | 作品集、白板代码、系统设计、模拟面试、题库 | [`interview/`](interview/README.md) |
 | 实现、实验、图、原始数字 | [`solutions/iap2026/toy-suite/`](solutions/iap2026/toy-suite/README.md) |
 | Lab 1 实现与实验 | [`solutions/iap2026/lab1-odes-sdes/`](solutions/iap2026/lab1-odes-sdes/README.md) |
+| Lab 2 实现与实验 | [`solutions/iap2026/lab2-flow-score/`](solutions/iap2026/lab2-flow-score/README.md) |
 | LaTeX 报告与综述 | [`reports/`](reports/README.md) |
 | 每讲的推导 | [`notes/`](notes/README.md)，L1 到 L5 |
 | 官方 starter | [`assignments/`](assignments/README.md) |

@@ -1,0 +1,573 @@
+% !TEX program = xelatex
+\documentclass[11pt,a4paper,fontset=windows]{ctexart}
+
+\usepackage[margin=2.3cm]{geometry}
+\usepackage{amsmath,amssymb,amsthm,mathtools,bm}
+\usepackage{graphicx,float,caption,subcaption}
+\usepackage{booktabs,multirow,makecell,array,tabularx,longtable}
+\usepackage{enumitem}
+\usepackage{xcolor}
+\usepackage[most]{tcolorbox}
+\usepackage{listings}
+\usepackage{siunitx}
+\usepackage[colorlinks=true,linkcolor=blue!60!black,citecolor=green!40!black,urlcolor=blue!60!black]{hyperref}
+\usepackage[capitalise,nameinlink]{cleveref}
+\usepackage{cite}
+
+\crefname{figure}{图}{图}
+\crefname{table}{表}{表}
+\crefname{equation}{式}{式}
+\crefname{section}{第}{第}
+\crefformat{section}{第~#2#1#3~节}
+\crefname{appendix}{附录}{附录}
+
+\newtheorem{proposition}{命题}
+\theoremstyle{remark}
+\newtheorem*{remark}{注}
+
+\newtcolorbox{takeaway}[1][]{colback=blue!3,colframe=blue!45!black,boxrule=0.5pt,arc=1.5pt,
+  left=4pt,right=4pt,top=3pt,bottom=3pt,fonttitle=\bfseries\small,title={面试要点 #1}}
+
+\lstset{basicstyle=\ttfamily\small,keywordstyle=\color{blue!60!black},commentstyle=\color{green!40!black},
+  frame=single,framerule=0.3pt,rulecolor=\color{black!30},columns=fullflexible,breaklines=true,language=Python,
+  showstringspaces=false}
+
+\newcommand{\E}{\mathbb{E}}
+\newcommand{\Var}{\mathrm{Var}}
+\newcommand{\N}{\mathcal{N}}
+\newcommand{\dd}{\mathrm{d}}
+\newcommand{\Lcfm}{\mathcal{L}_{\mathrm{CFM}}}
+\newcommand{\Lfm}{\mathcal{L}_{\mathrm{FM}}}
+\newcommand{\figdir}{figures}
+\emergencystretch=2em
+
+\title{\textbf{MIT 6.S184 Lab 2 实验报告}\\[4pt]
+\large Flow Matching 与 Score Matching：条件路径、损失下界、SDE 采样、耦合与记忆}
+\author{ShaneLiu04\thanks{GitHub: \url{https://github.com/ShaneLiu04}。代码、原始指标与本报告源文件见仓库 \texttt{solutions/iap2026/lab2-flow-score} 与 \texttt{reports/lab2}。}}
+\date{2026 年 10 月}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+本文完成 MIT 6.S184（IAP 2026）Lab 2 的全部编程题与问答题，并在课程要求之外做了 4 组共 39 个可复现的实验任务（每组 3 个随机种子）。实现上，我们给出 Gaussian 条件概率路径（三种 schedule）、线性条件路径、条件 flow matching（CFM）与条件 score matching（CSM）损失、由速度场换算 score 的公式、小批量最优传输（minibatch OT）耦合，以及 ODE/SDE 采样器；并利用「GMM 数据在 Gaussian 路径下的边际仍是 GMM」这一事实，写出精确的边际速度场与边际 score，作为评价网络的参照系。16 个单元测试把每个闭式结论变成断言。我们还发现并修复了 starter 中一个不报错的 bug：SDE 的扩散系数返回 $\sigma z$ 而非 $\sigma$，使每步噪声变成两个高斯的乘积 $\sigma z_1z_2$。主要结论如下。(1) CFM 损失等于一个与参数无关的下界加上真实误差：下界为 $19.56$，训练末损失为 $19.64$，真实误差 $0.113$ 只占损失的 $0.58\%$，分解的相对误差在 $0.51\%$ 以内；因此损失曲线「几乎不降」并不说明没学到东西。(2) 不加权的 score matching 小批量损失的变异系数为 $1.94$，按 $\beta_t^2$ 加权（等价于 $\epsilon$-prediction）后降为 $0.047$，score 的相对误差也从 $0.13$--$0.33$ 降到 $0.06$--$0.17$。(3) 由速度场换算出的 score 在 $t\le0.1$ 时比直接学的 score 准一个数量级（$t=0.01$ 时 $0.0035$），在 $t\to1$ 时反而更差（$0.44$）；我们给出了误差放大系数的解释。(4) SDE 采样时，学到的场在 $\sigma\approx0.5$--$1$ 时 MMD$^2$ 最低，$\sigma_t=\sigma\beta_t$ 比常数 $\sigma$ 更稳健（$\sigma=3$ 时 $0.0056$ 对 $0.0121$）；starter 的乘积噪声 bug 只在 5 步时可见（MMD$^2$ 翻倍），20 步以上被中心极限定理抹平，正因如此它是「静默」的。(5) 在 checkerboard 上，cosine schedule 在少步数时最好（1 步 sliced-W2 $1.75$，linear 为 $2.78$），我们用 $t=0$ 处的边际速度解析地解释了这一排序。(6) minibatch OT 把 CFM 损失从 $8.49$ 降到 $0.12$，轨迹直线度从 $1.062$ 变为 $1.00007$，1 步 Euler 的 sliced-W2 从 $2.74$ 降到 $0.119$，与两组独立真实样本之间的统计下限 $0.119$ 相同；代价是训练慢 19 倍。(7) 在有限训练集上，CFM 损失的精确最优解 100\% 记忆训练点；网络在 $N=16$ 时记忆 $92.7\%$，$N=1024$ 时与「新鲜样本」的基线 $0.467$ 无法区分。泛化来自网络与训练过程，而不是目标函数。每一节末尾总结了对应的面试要点，\cref{sec:interview} 把全部结论整理为推导速记、高频问答、追问链、白板代码与静默 bug 清单。
+\end{abstract}
+
+\tableofcontents
+\newpage
+
+%=====================================================================
+\section{引言}
+%=====================================================================
+
+Flow matching\cite{lipman2023flow,liu2023flow,albergo2023building} 与 score-based diffusion\cite{song2021score,ho2020denoising} 是当前图像、视频与分子生成的主流框架\cite{esser2024scaling,peebles2023scalable,ma2024sit}。两者共享同一套构造：先选一条从噪声 $p_{\text{init}}$ 到数据 $p_{\text{data}}$ 的概率路径 $(p_t)_{t\in[0,1]}$；由于边际速度场 $u_t$ 与边际 score $\nabla\log p_t$ 不可解，转而回归可解的条件量 $u_t(x|z)$ 与 $\nabla\log p_t(x|z)$。课程把这一构造称为 marginalization trick\cite{holderrieth2025intro,lipman2024flow}。Lab 2 要求实现这套流程，并在 GMM、checkerboard 和 circles 等二维分布上训练网络。
+
+这套构造有几处在 notebook 中看不清楚，但面试和研究中经常被追问：
+\begin{enumerate}[leftmargin=*,itemsep=1pt]
+  \item 损失为什么降不到 0？损失值和样本质量是什么关系？
+  \item score matching 为什么要按 $\beta_t^2$ 加权？
+  \item score 是直接学好，还是由速度场换算好？在什么 $t$ 上？
+  \item SDE 采样的噪声强度 $\sigma$ 怎么选？
+  \item schedule（$\alpha_t,\beta_t$）和耦合方式如何影响少步数采样？
+  \item 既然 CFM 的最优解会记忆训练集，模型为什么还能泛化？
+\end{enumerate}
+本文的思路是：对每个问题，先找到一个有闭式答案的参照系，再用网络和数值实验对照。关键工具是 GMM 数据下精确的边际速度场与 score（\cref{sec:closed}），它让我们能把「网络的误差」和「采样器的误差」「目标函数的下界」分开。
+
+本文的贡献：
+\begin{enumerate}[leftmargin=*,itemsep=2pt]
+  \item \textbf{完成全部作业}。6 个编程题与 Problem 4.3 问答（\cref{sec:answers}），并给出可执行的 notebook（\texttt{lab\_two\_solution}）：运行无报错，内嵌 11 张图，附加的数值检查单元把两种 score 估计与精确 score 对照。
+  \item \textbf{可验证的实现}。独立的 Python 包 \texttt{lab2} 与 16 个单元测试（\cref{sec:impl}），并找到 starter 中一个静默 bug（\cref{sec:bug}）。
+  \item \textbf{定量实验}。4 组共 39 个任务，在 7 个 CPU 进程上并行，用时约 18 分钟（\cref{sec:exp}）。
+  \item \textbf{面向面试的整理}（\cref{sec:interview}）。
+\end{enumerate}
+
+时间约定与课程一致：$t=0$ 为噪声，$t=1$ 为数据。
+
+%=====================================================================
+\section{背景}
+%=====================================================================
+
+\subsection{条件路径与 marginalization trick}
+
+给定条件路径 $p_t(x|z)$，满足 $p_0(\cdot|z)=p_{\text{init}}$、$p_1(\cdot|z)=\delta_z$，边际路径为 $p_t(x)=\int p_t(x|z)p_{\text{data}}(z)\dd z$。若条件速度场 $u_t(x|z)$ 生成 $p_t(\cdot|z)$，则
+\begin{equation}\label{eq:marg}
+  u_t(x)=\E\bigl[u_t(x|z)\bigm| X_t=x\bigr]=\int u_t(x|z)\frac{p_t(x|z)p_{\text{data}}(z)}{p_t(x)}\dd z
+\end{equation}
+生成边际路径 $p_t$（\cref{app:marg}）。score 也有同样的形式：$\nabla\log p_t(x)=\E[\nabla\log p_t(x|z)\mid X_t=x]$。
+
+\subsection{Gaussian 路径}
+
+Gaussian 条件路径为 $p_t(x|z)=\N(\alpha_tz,\beta_t^2I)$，要求 $\alpha_0=\beta_1=0$、$\alpha_1=\beta_0=1$。由 $X_t=\alpha_tz+\beta_t\epsilon$ 对 $t$ 求导并消去 $\epsilon$，得
+\begin{equation}\label{eq:condvel}
+  u_t(x|z)=\Bigl(\dot\alpha_t-\frac{\dot\beta_t}{\beta_t}\alpha_t\Bigr)z+\frac{\dot\beta_t}{\beta_t}x,\qquad
+  \nabla\log p_t(x|z)=\frac{\alpha_tz-x}{\beta_t^2}.
+\end{equation}
+本文比较三种 schedule：
+\begin{center}\small
+\begin{tabular}{lll}
+\toprule
+名称 & $(\alpha_t,\beta_t)$ & 说明 \\
+\midrule
+sqrt（notebook 默认） & $(t,\sqrt{1-t})$ & 方差线性插值，$\dot\beta_t/\beta_t=-\frac{1}{2(1-t)}$ 在 $t\to1$ 发散 \\
+linear / CondOT & $(t,1-t)$ & 条件轨迹为匀速直线\cite{lipman2023flow,liu2023flow} \\
+cosine & $(\sin\frac{\pi t}{2},\cos\frac{\pi t}{2})$ & 方差保持，$\alpha_t^2+\beta_t^2=1$\cite{nichol2021improved} \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\subsection{CFM 与 CSM 损失}
+
+\begin{align}
+  \Lcfm(\theta)&=\E_{t,z,x\sim p_t(\cdot|z)}\bigl\|u_t^\theta(x)-u_t(x|z)\bigr\|^2,\label{eq:cfm}\\
+  \mathcal L_{\mathrm{CSM}}(\theta)&=\E_{t,z,x}\,\lambda_t\bigl\|s_t^\theta(x)-\nabla\log p_t(x|z)\bigr\|^2.\label{eq:csm}
+\end{align}
+两者的关键性质是（\cref{app:decomp}）：
+\begin{equation}\label{eq:decomp}
+  \Lcfm(\theta)=\underbrace{\E\bigl\|u_t^\theta(x)-u_t(x)\bigr\|^2}_{\text{真实误差 }\Lfm(\theta)}+\underbrace{\E\bigl\|u_t(x|z)-u_t(x)\bigr\|^2}_{\text{下界 }C,\ \text{与 }\theta\text{ 无关}}.
+\end{equation}
+所以两者的梯度相同，CFM 的最优解就是边际速度场；而损失的最小值 $C$ 是条件速度在给定 $x$ 时的方差，通常远大于 0。这一结论最早见于 denoising score matching\cite{vincent2011connection}，flow matching 中由 Lipman 等人给出\cite{lipman2023flow}。
+
+\subsection{由速度场换算 score，以及 SDE 采样}
+
+对 Gaussian 路径，把 \cref{eq:condvel} 中的 $z$ 用 $\nabla\log p_t(x|z)$ 表示，再对 $z$ 取条件期望，得到 $u_t(x)=a_tx+b_t\nabla\log p_t(x)$，其中 $a_t=\dot\alpha_t/\alpha_t$，$b_t=\beta_t^2\dot\alpha_t/\alpha_t-\dot\beta_t\beta_t$。反解得
+\begin{equation}\label{eq:conv}
+  \nabla\log p_t(x)=\frac{\alpha_tu_t(x)-\dot\alpha_tx}{\beta_t^2\dot\alpha_t-\alpha_t\dot\beta_t\beta_t}.
+\end{equation}
+因此训练一个速度场就同时得到了 score。有了 score，就可以在 ODE 上叠加 Langevin 项而不改变边际\cite{song2021score,holderrieth2025intro}：
+\begin{equation}\label{eq:sde}
+  \dd X_t=\Bigl[u_t(X_t)+\frac{\sigma_t^2}{2}\nabla\log p_t(X_t)\Bigr]\dd t+\sigma_t\,\dd W_t .
+\end{equation}
+$\sigma_t\equiv0$ 时退化为 probability-flow ODE。
+
+\subsection{GMM 数据下的闭式解}\label{sec:closed}
+
+若 $p_{\text{data}}=\sum_k\pi_k\N(\mu_k,s_k^2I)$，则在 Gaussian 路径下 $p_t=\sum_k\pi_k\N(\alpha_t\mu_k,(\alpha_t^2s_k^2+\beta_t^2)I)$ 仍是 GMM。由此可以写出后验责任度 $r_k(x)$ 和后验均值
+\begin{equation}\label{eq:post}
+  \E[z\mid x,k]=\mu_k+\frac{\alpha_ts_k^2}{\alpha_t^2s_k^2+\beta_t^2}(x-\alpha_t\mu_k),\qquad
+  \E[z\mid x]=\sum_kr_k(x)\,\E[z\mid x,k].
+\end{equation}
+由于 $u_t(x|z)$ 对 $z$ 是仿射的，把 $\E[z|x]$ 代入 \cref{eq:condvel} 就得到精确的边际速度场；边际 score 为 $\sum_kr_k(x)\frac{\alpha_t\mu_k-x}{\alpha_t^2s_k^2+\beta_t^2}$。当 $s_k\to0$ 时，GMM 退化为训练集上的经验分布，这给出了 CFM 损失在有限训练集上的精确最优解（\cref{sec:memo}）。
+
+%=====================================================================
+\section{实现}\label{sec:impl}
+%=====================================================================
+
+\subsection{代码结构}
+
+\begin{itemize}[leftmargin=*,itemsep=1pt]
+  \item \texttt{lab2/core.py}：分布（\texttt{Gaussian}、\texttt{GaussianMixture}、\texttt{Checkerboard}、\texttt{Circles}、\texttt{FiniteSet}）；三种 schedule，其导数直接写出解析式；\texttt{GaussianPath}（条件采样、条件速度与 score、精确的边际速度与 score、\cref{eq:conv} 的换算）；\texttt{LinearPath}；MLP 场；CFM/CSM 损失（可选 $\beta_t^2$ 加权与 OT 耦合）；Euler/Heun ODE 采样器与 Euler--Maruyama SDE 采样器（可选 $\sigma_t=\sigma\beta_t$ 与「乘积噪声」以复现 starter bug）。
+  \item \texttt{lab2/metrics.py}：RBF 核 MMD$^2$（无偏估计，可能为负）、sliced Wasserstein-2、模态占比 TV。
+  \item \texttt{build\_notebook.py}：从只读的 starter 复制出 \texttt{lab\_two\_solution.ipynb}，填入实现、修复 bug、写入问答，并用 nbclient 执行。
+  \item \texttt{run\_experiments.py} 与 \texttt{make\_figures.py}：39 个任务、8 张图与 \texttt{artifacts/summary.json}。
+\end{itemize}
+
+\subsection{单元测试}
+
+\Cref{tab:tests} 中的每个测试都对应一个闭式结论。16 个测试约 9 秒跑完。
+
+\begin{table}[H]
+\centering\small
+\caption{单元测试（\texttt{tests/test\_lab2.py}）}\label{tab:tests}
+\begin{tabularx}{\linewidth}{p{0.36\linewidth}X}
+\toprule
+测试 & 断言 \\
+\midrule
+schedule 边界与导数（$\times3$） & $\alpha_0=\beta_1=0$，$\alpha_1=\beta_0=1$；解析导数与 autograd 一致 \\
+条件路径的矩 & $X_t|z$ 的均值 $\alpha_tz$、方差 $\beta_t^2$ \\
+条件 score & 与 $\nabla_x\log\N(x;\alpha_tz,\beta_t^2I)$ 的 autograd 一致 \\
+条件速度输运条件路径 & 从 $\N(0,I)$ 出发沿 $u_t(\cdot|z)$ 积分，$t$ 时刻落在 $p_t(\cdot|z)$ 上（linear schedule 下 Euler 精确） \\
+边际 score & 与 GMM 边际密度 $\log p_t$ 的 autograd 一致 \\
+速度与 score 的关系 & 精确边际场满足 $u_t=a_tx+b_t\nabla\log p_t$，\cref{eq:conv} 能还原 score \\
+精确边际速度生成数据 & ODE 样本与 $p_{\text{data}}$ 的 MMD$^2<0.01$，模态 TV $<0.04$ \\
+CFM 下界 & 精确场代入 \cref{eq:cfm} 的值等于 $C$ \\
+线性路径 & $u_t(x|z)$ 沿插值轨迹恒等于 $z-x_0$ \\
+minibatch OT & 返回的是置换，且配对代价不高于独立配对 \\
+$\sigma=0$ 的 SDE & 与 ODE 逐点相同 \\
+乘积噪声 & $z_1z_2$ 方差为 1、峰度为 9（高斯为 3） \\
+checkerboard & 样本全部落在黑格内 \\
+训练 & 若干步后真实误差 $\Lfm$ 下降 \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+%=====================================================================
+\section{作业解答}\label{sec:answers}
+%=====================================================================
+
+\paragraph{Problem 2.1--2.4（schedule 与 Gaussian 路径）。}$\alpha_t=t$、$\beta_t=\sqrt{1-t}$，导数分别为 $1$ 与 $-\frac{1}{2\sqrt{1-t}}$。条件采样为 $\alpha_tz+\beta_t\epsilon$，条件速度与条件 score 见 \cref{eq:condvel}。实现时直接写解析导数，不依赖 \texttt{vmap(jacrev)}，测试保证二者一致。
+
+\paragraph{Problem 3.1（flow matching）。}按 \cref{eq:cfm} 实现：$z\sim p_{\text{data}}$、$t\sim U[0,1)$、$x\sim p_t(\cdot|z)$，回归 $u_t(x|z)$。损失收敛到约 $19.6$ 而不是 0，原因见 \cref{eq:decomp} 与 \cref{fig:decomp}。
+
+\paragraph{Problem 3.2（score matching）。}按 \cref{eq:csm} 实现，$\lambda_t\equiv1$。notebook 的 Langevin flow SDE 即 \cref{eq:sde}（常数 $\sigma$），其中速度场与 score 均为学到的网络。
+
+\paragraph{Question 3.3（由速度场推 score）。}按 \cref{eq:conv} 实现 \texttt{ScoreFromVectorField}。notebook 中附加的检查单元在 $t=0.1,0.5,0.9$ 处把两种估计与精确 score 对照，相对误差分别为：直接学的 score $0.230,0.309,0.361$，由速度场换算的 score $0.045,0.081,0.344$。换算的 score 在小 $t$ 处明显更准，到 $t=0.9$ 时两者接近；\cref{sec:score} 解释了原因。
+
+\paragraph{Problem 4.1--4.2（线性路径）。}$X_t=(1-t)X_0+tz$，$X_0\sim p_{\text{init}}$，条件速度为 $z-X_0$。实现采样时不需要 $p_{\text{init}}$ 的密度，所以线性路径可以连接任意两个分布。
+
+\paragraph{Problem 4.3（任意源分布）。}notebook 中给出 4 点回答：线性路径只要求能采样；独立耦合下条件轨迹交叉、边际场弯曲；源和目标形状差异越大越难；损失不会到 0。这 4 点在 \cref{sec:coupling} 中都有定量支持。
+
+\subsection{starter 中的静默 bug}\label{sec:bug}
+
+starter 的 Langevin flow SDE（cell 34 与 cell 57）中，扩散系数写为 \texttt{return self.sigma * torch.randn\_like(x)}，而 SDE 模拟器本身还会再乘一个 $\sqrt h\,z$。因此每步的噪声变为 $\sigma\sqrt h\,z_1z_2$。由于 $\E[(z_1z_2)^2]=1$，方差没有变，代码也不会报错；但 $z_1z_2$ 的峰度是 9，而不是高斯的 3。我们把它改为 \texttt{self.sigma * torch.ones\_like(x)}。\Cref{sec:sde} 测量了这个 bug 的实际影响：它只在步数很少时可见，这正是它长期不被发现的原因。
+
+%=====================================================================
+\section{实验}\label{sec:exp}
+%=====================================================================
+
+所有实验默认使用 notebook 的 5 峰 GMM（模态半径 10，标准差 1）或 checkerboard（$4\times4$ 格、边长 $10$ 的正方形中 8 个黑格）。MLP 为 4 层，宽 64--128，Adam，学习率 $10^{-3}$。每个设置使用 3 个随机种子，图中误差棒为标准差。评价指标有三个：MMD$^2$（RBF 核，2000 个样本，无偏估计的统计噪声约 $1.1\times10^{-3}$）；sliced-W2（4000 个样本时两组独立数据之间的值为 $0.119\pm0.027$，称为噪声下限）；checkerboard 的 precision，即落在黑格内的样本比例。
+
+\subsection{路径的直观图像}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{\figdir/fig01_paths.pdf}
+\caption{sqrt schedule 下的条件路径与边际路径。(a) 条件路径 $p_t(x|z)$ 从 $\N(0,I)$ 向红星处的 $z$ 收缩。(b)--(d) 同一个 $z$ 下的条件 ODE、常数 $\sigma=2.5$ 的条件 SDE 与 $\sigma_t=2.5\beta_t$ 的条件 SDE；标题给出终点到 $z$ 的中位距离。(e)--(h) 边际 $p_t$ 在 $t=0,0.5,0.8,1$ 时的样本。}
+\label{fig:paths}
+\end{figure}
+
+\Cref{fig:paths}(b)--(d) 显示了常数 $\sigma$ 的问题。条件 ODE 的终点离 $z$ 的中位距离为 $0.032$（有限步长误差）；常数 $\sigma=2.5$ 时为 $0.59$，因为 $t\to1$ 时噪声仍以 $\sigma\sqrt h$ 注入，而条件 score 的恢复力 $\propto1/\beta_t^2$ 需要时间生效，最后几步来不及把噪声拉回；把噪声调成 $\sigma_t=2.5\beta_t$ 后，中位距离回到 $0.036$。这个结论在 \cref{sec:sde} 的边际实验中再次出现。
+
+\subsection{损失 = 下界 + 真实误差}\label{sec:decomp}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{\figdir/fig02_loss_decomposition.pdf}
+\caption{(a)(b) 在固定的 2 万个评估点上，flow matching 与不加权 score matching 的条件损失 $\mathcal L$（蓝）、与 $\theta$ 无关的下界（绿虚线）、真实误差 $\E\|f_\theta-f_t\|^2$（红，用精确的 GMM 场计算）以及 $\mathcal L-$下界（黑点线）。红线与黑点线重合，即 \cref{eq:decomp} 成立。(c) 训练时小批量 score matching 损失：不加权（蓝）与 $\beta_t^2$ 加权（橙）。}
+\label{fig:decomp}
+\end{figure}
+
+\Cref{fig:decomp}(a) 是 \cref{eq:decomp} 的直接验证。flow matching 的下界为 $19.56$，训练末损失为 $19.64$，真实误差为 $0.113$，$|\mathcal L-C-\Lfm|/\mathcal L$ 在整条曲线上的最大值为 $0.51\%$（有限评估集上交叉项不严格为零）。真实误差从 $2.4$ 降到 $0.11$，下降了 20 倍，但它只占损失的 $0.58\%$，所以在线性坐标下损失曲线看起来是平的。score matching 同理：下界 $7.42$，末损失 $7.54$，真实误差 $0.126$。
+
+\paragraph{为什么 score matching 要加权。}条件 score $(\alpha_tz-x)/\beta_t^2=-\epsilon/\beta_t$ 的方差为 $1/\beta_t^2$，在 $t\to1$ 时发散。不加权时，少数接近 $t=1$ 的样本主导小批量损失：\cref{fig:decomp}(c) 中后半程损失的变异系数为 $1.94$，并有高达 $500$ 的尖峰。按 $\lambda_t=\beta_t^2$ 加权后，被回归的量变为 $-\epsilon$，方差恒为 1，变异系数降为 $0.047$，与 DDPM 的 $\epsilon$-prediction 等价\cite{ho2020denoising,kingma2023understanding}（\cref{app:eps}）。
+
+\begin{takeaway}[（损失）]
+\begin{itemize}[leftmargin=*,itemsep=0pt]
+  \item CFM 与 FM 只差一个与 $\theta$ 无关的常数，所以梯度相同；损失的绝对值不衡量样本质量（这里真实误差只占 $0.58\%$）。
+  \item 监控训练应看能反映真实误差的量：有闭式解时直接算，否则用样本距离或固定评估集上的损失。
+  \item score matching 的 $\beta_t^2$ 加权就是 $\epsilon$-prediction：把方差为 $1/\beta_t^2$ 的目标变成方差为 1 的目标。
+\end{itemize}
+\end{takeaway}
+
+\subsection{score：直接学，还是由速度场换算}\label{sec:score}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.72\linewidth]{\figdir/fig03_per_t_error.pdf}
+\caption{各时刻学到的场相对于精确场的相对误差 $\E\|\hat f-f\|/\E\|f\|$（3 个种子）。蓝：不加权 CSM；橙：$\beta_t^2$ 加权 CSM；绿：由速度场按 \cref{eq:conv} 换算；红：速度场本身。$t=0.01$ 处速度场的相对误差为 33，原因是此时精确速度场几乎相消（见正文）。}
+\label{fig:pert}
+\end{figure}
+
+\Cref{fig:pert} 回答了 Question 3.3 背后的问题。三种 score 估计各有优势区间：
+\begin{itemize}[leftmargin=*,itemsep=1pt]
+  \item \textbf{$t\le0.1$：换算的 score 最好}（$t=0.01$ 时 $0.0035$，直接学的为 $0.13$）。由 \cref{eq:conv}，$\alpha_t\to0$ 时 score $\approx-x/\beta_t^2$，速度场的误差被乘上 $\alpha_t\approx0$，几乎不进入 score。
+  \item \textbf{$t\to1$：换算的 score 最差}（$t=0.99$ 时 $0.44$）。对 sqrt schedule，分母 $\beta_t^2\dot\alpha_t-\alpha_t\dot\beta_t\beta_t=1-t/2\to\frac12$，所以 $\Delta s\approx2\Delta u$。速度的量级约为 10，score 的量级约为 1.4，速度场 $2.8\%$ 的相对误差被放大为 score 约 $40\%$ 的相对误差。
+  \item \textbf{加权 CSM 全程稳定}，在 $0.06$--$0.17$ 之间，比不加权低 2 到 3 倍。
+\end{itemize}
+速度场在 $t=0.01$ 处的相对误差为 33，这不是网络的问题。此时 $\dot\alpha_t\E[z|x]\approx0.51x$ 与 $\frac{\dot\beta_t}{\beta_t}x\approx-0.505x$ 几乎相消，精确速度场的平均范数只有 $0.013$（$t=0$ 时为 $0.63$，$t=0.1$ 时为 $5.4$）。绝对误差约为 $0.44$，相对于范数为 10 的回归目标很小。相对误差在分母接近 0 时没有意义，这在报告评测指标时值得注意。
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.92\linewidth]{\figdir/fig04_score_fields.pdf}
+\caption{score 场的箭头图（与 notebook Problem 3.3 的可视化一致）。第一行为精确 score，第二行为直接学的 score，第三行为由速度场换算的 score；红叉为 $\alpha_t\mu_k$。}
+\label{fig:fields}
+\end{figure}
+
+\Cref{fig:fields} 从几何上给出同样的结论：$t=0.1$ 时三行几乎一样；$t\ge0.9$ 时，在样本稀少的模态之间区域，两种学到的 score 都偏离了精确 score，换算的 score 偏离更多。这些区域在训练中很少被采到，误差大是可以预期的。
+
+\begin{takeaway}[（score 的来源）]
+\begin{itemize}[leftmargin=*,itemsep=0pt]
+  \item 换算公式的误差放大系数是 $\alpha_t/(\beta_t^2\dot\alpha_t-\alpha_t\dot\beta_t\beta_t)$ 乘以 $\|u\|/\|s\|$：$t\to0$ 时趋于 0，$t\to1$ 时在 sqrt schedule 下约为 $2\times7$。
+  \item 实际系统中，参数化（$\epsilon$、$x_0$、$v$ 或速度）决定了哪个时间区间的误差被放大\cite{salimans2022progressive,kingma2023understanding,karras2022elucidating}。
+\end{itemize}
+\end{takeaway}
+
+\subsection{SDE 采样：噪声强度、噪声 schedule 与乘积噪声 bug}\label{sec:sde}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{\figdir/fig05_sde_sampling.pdf}
+\caption{(a) 用学到的场（实线）和精确场（虚线）做 SDE 采样，MMD$^2$ 随常数 $\sigma$ 的变化，颜色表示步数。(b) 300 步时常数 $\sigma$ 与 $\sigma_t=\sigma\beta_t$ 的比较。(c) 精确场、$\sigma=2$ 时，正确噪声与 starter 乘积噪声随步数的比较。灰带为 2000 个样本下 MMD$^2$ 的统计噪声，灰带内的差异不可分辨。(d)--(f) 学到的场的样本：ODE、$\sigma=2$ 的 SDE、$\sigma=2$ 且使用乘积噪声的 SDE。}
+\label{fig:sde}
+\end{figure}
+
+\paragraph{噪声强度。}\Cref{fig:sde}(a) 中，精确场在所有 $\sigma$ 和步数下都在统计噪声以内，说明 \cref{eq:sde} 确实保持边际。学到的场呈 U 形：ODE（$\sigma=0$）为 $0.0061$，$\sigma=0.5$--$1$ 时降到 $0.0032$--$0.0040$，$\sigma=3$ 时升到 $0.012$。左侧下降说明少量 Langevin 噪声能纠正速度场的误差\cite{karras2022elucidating,xu2023restart}；右侧上升说明 $\sigma^2/2$ 放大了 score 的误差。步数从 100 增加到 1000 几乎没有影响，说明误差主要来自网络而非离散化。
+
+\paragraph{噪声 schedule。}\Cref{fig:sde}(b) 中，$\sigma_t=\sigma\beta_t$ 在 $\sigma\ge2$ 时明显更好：$\sigma=3$ 时 MMD$^2$ 为 $0.0056$，常数 $\sigma$ 为 $0.0121$。原因与 \cref{fig:paths}(c)(d) 相同：$t\to1$ 时 score 的误差最大，而 $\beta_t\to0$ 让噪声项与 score 项同时退出。
+
+\paragraph{score 的来源。}$\sigma=2$、300 步时，使用加权 CSM 的 score 得到 $0.0031$，不加权为 $0.0064$，换算的 score 为 $0.0089$，精确场为 $0.0009$。排序与 \cref{fig:pert} 中 $t$ 较大处的误差一致，因为 SDE 采样的质量主要由靠近数据端的 score 决定。
+
+\paragraph{乘积噪声 bug。}\Cref{fig:sde}(c) 中，乘积噪声在 5 步时的 MMD$^2$ 为 $0.0055$，是正确噪声（$0.0025$）的 2 倍；10 步时两者已无法区分；20 步以上都落入统计噪声。原因是 $k$ 个独立乘积噪声之和的峰度为 $3+6/k$，按中心极限定理趋于高斯；方差一致时，多步累积的分布几乎相同。这解释了 starter 的 bug 为什么不会在常规的 300 步实验中暴露。在 \cref{fig:sde}(f) 中，乘积噪声的样本与 (e) 也无法用肉眼区分。
+
+\begin{takeaway}[（SDE 采样）]
+\begin{itemize}[leftmargin=*,itemsep=0pt]
+  \item 精确场下 $\sigma$ 不影响边际；学到的场下存在最优 $\sigma$，因为它在「纠正速度误差」与「放大 score 误差」之间折中。
+  \item 噪声应随 $\beta_t$ 退出；常数 $\sigma$ 在数据端注入的噪声来不及被拉回。
+  \item 噪声分布的 bug 若保持方差，会被多步平均掩盖；要用少步数或直接检验单步增量的高阶矩。
+\end{itemize}
+\end{takeaway}
+
+\subsection{schedule 对少步数采样的影响}\label{sec:sched}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{\figdir/fig06_schedules.pdf}
+\caption{checkerboard 上的三种 schedule（MLP $4\times64$，8000 步，batch 2000）。(a) sliced-W2 随 Euler 步数的变化，点线为统计噪声下限。(b) precision 随步数的变化。(c) 条件速度目标的均方根随 $t$ 的变化。(d)--(f) 8 步 Euler 的样本与 15 条 128 步轨迹。}
+\label{fig:sched}
+\end{figure}
+
+\Cref{fig:sched}(a) 中，cosine 在 16 步以内最好：1 步 sliced-W2 为 $1.75$，sqrt 为 $2.30$，linear 为 $2.78$；8 步时分别为 $0.27$、$0.39$、$0.48$。128 步时三者都接近噪声下限（$0.13$--$0.16$ 对 $0.119$）。
+
+1 步时的排序可以解析地预测。由 \cref{eq:condvel,eq:post}，$t=0$ 时 $\E[z|x]=\E[z]=\bar z$（checkerboard 上 $\bar z\approx0$），所以 1 步 Euler 的结果为 $x_0+u_0(x_0)$：
+\begin{itemize}[leftmargin=*,itemsep=1pt]
+  \item linear：$\dot\alpha_0=1$，$\dot\beta_0/\beta_0=-1$，结果为 $\bar z$，所有样本坍缩到一点；
+  \item sqrt：$\dot\beta_0/\beta_0=-\frac12$，结果为 $\bar z+x_0/2$，标准差为 0.5 的高斯；
+  \item cosine：$\dot\beta_0=0$，结果为 $x_0+\frac\pi2\bar z$，标准差为 1 的高斯。
+\end{itemize}
+数据的每维标准差约为 2.9，样本越分散，到数据的 W2 越小，所以排序是 cosine $<$ sqrt $<$ linear，与实验一致。这说明直线条件路径（linear）并不保证少步数时最好：1 步 Euler 只看 $t=0$ 处的边际速度，而那里的条件轨迹已经被平均成指向 $\bar z$ 的方向。
+
+\Cref{fig:sched}(b) 的 precision 给出相反的排序：linear 在 8 步以上最高（32 步时 $0.891$，cosine 为 $0.849$）。sliced-W2 衡量的是整体分布形状，precision 衡量的是黑格的边缘是否清晰，两者并不等价。\Cref{fig:sched}(c) 解释了 sqrt 的困难：其回归目标的均方根在 $t=0.99$ 时升到 $8.2$（$\dot\beta_t/\beta_t$ 发散），而 linear 恒为 $4.3$；cosine 则随 $t$ 减小。三者的 128 步轨迹直线度（弧长与弦长之比）分别为 sqrt $1.022$、linear $1.059$、cosine $1.010$；条件路径是直线并不意味着边际轨迹是直线。
+
+\begin{takeaway}[（schedule）]
+\begin{itemize}[leftmargin=*,itemsep=0pt]
+  \item 少步数质量由速度场在若干个时刻上的值决定；1 步 Euler 的结果可以由 $u_0(x)=\dot\alpha_0\bar z+\frac{\dot\beta_0}{\beta_0}x$ 直接算出。
+  \item CondOT 的「直」指的是条件路径。边际路径的弯曲来自后验 $p(z|x)$ 的不确定性，要靠耦合（下一节）或蒸馏/reflow\cite{liu2023flow,liu2024instaflow}来消除。
+  \item 只看一个指标会得到片面结论：sliced-W2 与 precision 的排序相反。
+\end{itemize}
+\end{takeaway}
+
+\subsection{耦合：独立配对与 minibatch OT}\label{sec:coupling}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{\figdir/fig07_coupling.pdf}
+\caption{线性路径下，高斯或 circles 到 checkerboard，独立耦合（实线）与 minibatch OT 耦合（虚线，batch 512 内用匈牙利算法配对）。(a) sliced-W2 随步数的变化。(b) precision。(c) 轨迹直线度减 1 与 CFM 末损失（对数坐标）。(d)--(f) 128 步轨迹：高斯源与 circles 源的独立耦合，以及 circles 源的 OT 耦合。}
+\label{fig:coupling}
+\end{figure}
+
+Problem 4.3 的问答提到「独立耦合下轨迹交叉、边际场弯曲」，\cref{fig:coupling} 给出定量证据。
+\begin{itemize}[leftmargin=*,itemsep=1pt]
+  \item \textbf{损失下界}：高斯源的 CFM 末损失从 $8.49$ 降到 $0.12$，circles 源从 $22.6$ 降到 $0.26$。OT 配对使条件速度几乎由 $x$ 决定，$\Var[u_t(x|z)\mid x]\to0$，\cref{eq:decomp} 中的下界随之消失。
+  \item \textbf{直线度}：高斯源从 $1.062$ 变为 $1.00007$；circles 源的独立耦合轨迹非常弯曲（$3.19$），OT 后为 $1.0008$。
+  \item \textbf{少步数}：OT 下 1 步 Euler 的 sliced-W2 为 $0.119$（高斯源）与 $0.130$（circles 源），已经等于噪声下限；独立耦合为 $2.74$ 与 $2.01$，128 步时仍为 $0.135$ 与 $0.190$。circles 源的独立耦合在 32 步后不再改善，说明剩余误差来自网络对弯曲速度场的拟合，而不是离散化。
+  \item \textbf{代价}：每步解一个 $512\times512$ 的指派问题，训练时间从 47 秒增加到 904 秒（19 倍）。
+\end{itemize}
+有一个容易误解的地方：OT 并没有降低学到的流映射的传输代价。独立配对本身的代价 $\E\|z-x_0\|^2$ 为 $18.5$，但独立耦合学到的流映射的代价为 $7.26$，OT 耦合为 $7.54$，而 1000 个样本的批内 OT 代价为 $7.39$。也就是说，边际流本身已经接近最优传输的代价\cite{liu2023flow}，OT 的收益是轨迹更直，从而少步数时更准\cite{tong2024improving,pooladian2023multisample}。
+
+\begin{takeaway}[（耦合）]
+\begin{itemize}[leftmargin=*,itemsep=0pt]
+  \item 损失下界 = 给定 $x_t$ 时条件速度的方差。降低它的唯一方法是让 $(x_0,z)$ 的配对更确定：OT 耦合、reflow，或条件生成中的条件信息。
+  \item minibatch OT 的收益主要在少步数采样，在多步数时（128 步）与独立耦合接近。
+  \item 代价是 $O(B^3)$ 的指派计算；在高维图像上，batch 内 OT 的近似变差，收益也会变小\cite{tong2024improving}。
+\end{itemize}
+\end{takeaway}
+
+\subsection{记忆与泛化}\label{sec:memo}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{\figdir/fig08_memorisation.pdf}
+\caption{在 $N$ 个 checkerboard 样本上反复训练（linear schedule，MLP $4\times128$，1 万步）。(a) 生成样本中离某个训练点不到 $0.1$ 的比例：网络（蓝）、CFM 损失在经验分布上的精确最优解（橙）、新鲜真实样本的基线（黑点线）。(b) 到真实 checkerboard 的 sliced-W2。(c) 记忆比例随训练步数的变化。(d)--(f) $N=16$ 时网络与精确最优解的样本，$N=1024$ 时网络的样本。}
+\label{fig:memo}
+\end{figure}
+
+把 $p_{\text{data}}$ 换成 $N$ 个训练点上的经验分布，即 \cref{sec:closed} 中 $s_k\to0$ 的 GMM，CFM 损失的最优解就有闭式。\Cref{fig:memo}(a) 中，这个最优解在所有 $N$ 下都 $100\%$ 记忆训练点：它的 ODE 只能把样本送回训练点。网络则不同：
+\begin{itemize}[leftmargin=*,itemsep=1pt]
+  \item $N=16$：记忆 $92.7\%$（基线 $0.9\%$），图 (d) 中样本落在训练点上，并沿训练点之间的线段分布；
+  \item $N=64$：$43.5\%$（基线 $3.7\%$）；$N=256$：$23.5\%$（基线 $14.4\%$）；
+  \item $N=1024$：$47.1\%$，与基线 $46.7\%$ 无法区分，即不再记忆。
+\end{itemize}
+\Cref{fig:memo}(c) 显示，记忆比例随训练步数持续上升（$N=16$ 时从第 1000 步的 $0.13$ 升到第 1 万步的 $0.93$），说明网络在训练过程中逐渐逼近经验最优解；有限的容量和训练步数让它停在中途。
+
+\Cref{fig:memo}(b) 给出了更细的结论：在 sliced-W2 上，网络与精确最优解几乎重合（$N=1024$ 时为 $0.180$ 与 $0.164$），且 $N=1024$ 的网络与每步使用新鲜数据训练的网络（$0.182$）相同。也就是说，在二维中，1024 个点已经足以描述分布，「记忆」与「泛化」在分布距离上无法区分，要用离训练点的距离这样的指标才能看出差异。在高维中情况不同：经验分布离真实分布很远，记忆会直接导致泄露训练数据\cite{carlini2023extracting,somepalli2023diffusion}，而泛化依赖网络的归纳偏置\cite{kadkhodaie2024generalization,gu2023memorization}。
+
+\begin{takeaway}[（记忆）]
+\begin{itemize}[leftmargin=*,itemsep=0pt]
+  \item CFM/DSM 在经验分布上的最优解是记忆：它的 ODE 只能回到训练点。生成模型的泛化不来自目标函数本身。
+  \item 记忆随 $N$ 减小、随训练步数增加而增强；度量要用「到最近训练点的距离」，并与新鲜样本的基线比较。
+\end{itemize}
+\end{takeaway}
+
+%=====================================================================
+\section{面试视角：把 Lab 2 讲成能力}\label{sec:interview}
+%=====================================================================
+
+本节把前文整理为面试材料。原则与 Lab 1 相同：每个结论都要能当场推导，并附上实测数字。算法岗考推导（marginalization trick、损失分解、换算公式）；工程岗考训练与排错（损失降不下来怎么办、score 为什么炸）；研究岗考对设计选择的理解（schedule、参数化、耦合、记忆）。
+
+\subsection{两分钟讲完 Lab 2}
+
+\begin{enumerate}[leftmargin=*,itemsep=1pt]
+  \item \textbf{问题}（15 秒）：边际速度场和 score 不可解，flow/score matching 通过回归条件量来学习它们。我想弄清楚这套目标函数的下界、加权、参数化和耦合各起什么作用。
+  \item \textbf{做法}（30 秒）：在 GMM 上推出精确的边际场作为参照系，16 个测试保证实现正确；39 个实验任务，3 个种子；同时修复了 starter 中一个保持方差的噪声 bug。
+  \item \textbf{三个数字}（45 秒）：损失 $19.64$ 中只有 $0.113$ 是真实误差；$\beta_t^2$ 加权使损失的变异系数从 $1.94$ 降到 $0.047$；minibatch OT 使 1 步 Euler 的 sliced-W2 从 $2.74$ 降到噪声下限 $0.119$。
+  \item \textbf{延伸}（30 秒）：CFM 在有限训练集上的最优解 100\% 记忆训练点，网络在 $N=1024$ 时不再记忆。泛化来自网络和训练过程，这也是近期关于扩散模型记忆的研究主题。
+\end{enumerate}
+
+\subsection{推导速记}
+
+\begin{enumerate}[leftmargin=*,itemsep=3pt]
+  \item \textbf{marginalization trick}：对连续性方程 $\partial_tp_t(x|z)=-\nabla\cdot(u_t(x|z)p_t(x|z))$ 两边乘 $p_{\text{data}}(z)$ 并对 $z$ 积分，右侧为 $-\nabla\cdot\bigl(\int u_t(x|z)p_t(x|z)p_{\text{data}}(z)\dd z\bigr)=-\nabla\cdot(u_tp_t)$，其中 $u_t$ 由 \cref{eq:marg} 定义。
+  \item \textbf{损失分解}：$\Lcfm=\E\|u^\theta-u(x|z)\|^2$，在 $u^\theta-u(x|z)=(u^\theta-u)+(u-u(x|z))$ 中，交叉项 $\E[(u^\theta-u)\cdot(u-u(x|z))]$ 先对 $z|x$ 取期望，第二个因子为 0。
+  \item \textbf{Gaussian 条件速度}：$x=\alpha z+\beta\epsilon$，$\dot x=\dot\alpha z+\dot\beta\epsilon$，代入 $\epsilon=(x-\alpha z)/\beta$。
+  \item \textbf{速度--score 换算}：条件 score 为 $(\alpha z-x)/\beta^2$，可以解出 $z=(x+\beta^2s)/\alpha$，代入条件速度后取期望，得 $u=\frac{\dot\alpha}{\alpha}x+(\beta^2\frac{\dot\alpha}{\alpha}-\dot\beta\beta)s$。
+  \item \textbf{$\beta^2$ 加权即 $\epsilon$-prediction}：$\nabla\log p_t(x|z)=-\epsilon/\beta$，令 $s^\theta=-\epsilon^\theta/\beta$，则 $\beta^2\|s^\theta+\epsilon/\beta\|^2=\|\epsilon^\theta-\epsilon\|^2$。
+  \item \textbf{SDE 保持边际}：Fokker--Planck 方程中 $\frac{\sigma^2}{2}\Delta p=\nabla\cdot(\frac{\sigma^2}{2}p\nabla\log p)$，正好抵消漂移中额外的 $\frac{\sigma^2}{2}\nabla\log p$。
+\end{enumerate}
+
+\subsection{高频问答}
+
+{\small
+\begin{longtable}{p{0.05\linewidth}p{0.3\linewidth}p{0.57\linewidth}}
+\caption{Lab 2 高频问答（A：算法；E：工程；R：研究）}\label{tab:qa}\\
+\toprule
+类 & 问题 & 回答要点与证据 \\
+\midrule
+\endfirsthead
+\toprule
+类 & 问题 & 回答要点与证据 \\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+A & 为什么不能直接回归边际速度场？ & 边际速度需要后验 $p(z|x)$，要对整个数据集积分。条件速度只需一个 $z$，并且两者的损失只差常数（\cref{eq:decomp}）。 \\
+A & flow matching 的损失为什么不收敛到 0？ & 下界是 $\E\|u(x|z)-u(x)\|^2$，即给定 $x$ 时条件速度的方差。实测下界 $19.56$，末损失 $19.64$。 \\
+A & 损失几乎不降，模型是否没学到？ & 不一定。真实误差从 $2.4$ 降到 $0.11$，但只占损失的 $0.58\%$。要看样本距离，或在固定评估集上比较。 \\
+A & score matching 为什么要加权？ & 条件 score 的方差为 $1/\beta_t^2$，在 $t\to1$ 处发散。加权后变异系数从 $1.94$ 降到 $0.047$，score 误差降低 2 到 3 倍。 \\
+A & $\beta_t^2$ 加权和 DDPM 有什么关系？ & 等价于 $\epsilon$-prediction 的 MSE（推导第 5 条）。DDPM 的简化损失正是这个权重\cite{ho2020denoising}。 \\
+A & 速度和 score 能互相换算吗？有什么代价？ & Gaussian 路径下可以（\cref{eq:conv}）。代价是误差放大：$t=0.01$ 时换算的 score 误差 $0.0035$，$t=0.99$ 时为 $0.44$。 \\
+A & 为什么 SDE 采样能保持边际？ & 加入的 $\frac{\sigma^2}2\nabla\log p_t$ 漂移与扩散项在 Fokker--Planck 方程中相互抵消。精确场下所有 $\sigma$ 的 MMD$^2$ 都在统计噪声内。 \\
+A & CondOT 路径是直线，为什么采样还要多步？ & 直的是条件路径。边际速度是对后验的平均，1 步 Euler 后所有样本坍缩到 $\bar z$；1 步 sliced-W2 为 $2.78$，比 cosine 的 $1.75$ 还差。 \\
+R & SDE 的 $\sigma$ 怎么选？ & 学到的场下存在最优值：ODE 为 $0.0061$，$\sigma=0.5$ 时为 $0.0032$，$\sigma=3$ 时为 $0.012$。噪声应随 $\beta_t$ 退出。 \\
+R & minibatch OT 有什么好处和代价？ & 损失下界从 $8.49$ 降到 $0.12$，直线度 $1.00007$，1 步即达噪声下限。训练慢 19 倍；高维时批内 OT 近似变差\cite{tong2024improving,pooladian2023multisample}。 \\
+R & OT 耦合是否降低了传输代价？ & 没有。独立配对代价 $18.5$，但独立耦合学到的流映射代价为 $7.26$，OT 为 $7.54$，接近批内 OT 的 $7.39$。收益在直线度。 \\
+R & CFM 的最优解会记忆训练集吗？ & 会。经验分布上的精确最优解 100\% 回到训练点。网络在 $N=16$ 时记忆 $92.7\%$，$N=1024$ 时与基线相同。 \\
+R & 生成模型的泛化从哪里来？ & 不是目标函数，而是网络的归纳偏置、容量与训练步数。记忆比例随训练持续上升\cite{kadkhodaie2024generalization,gu2023memorization}。 \\
+R & schedule 怎么选？ & 看少步数行为与回归目标的尺度。sqrt 的目标在 $t\to1$ 时发散（RMS $8.2$），cosine 在少步数时最好。大模型中常配合非均匀的 $t$ 采样\cite{esser2024scaling}。 \\
+E & 怎么验证一个 flow matching 实现是对的？ & 用 GMM 的精确边际场：测试其 ODE 样本落在数据上、代入损失等于下界、与 autograd 的 score 一致。 \\
+E & 训练中 score matching 损失出现尖峰怎么办？ & 先检查权重与 $t$ 的范围；改用 $\beta_t^2$ 加权或 $\epsilon$-prediction；必要时截断 $t\le1-\delta$。 \\
+E & 采样结果有噪点或离群点怎么排查？ & 换精确场跑同一采样器，看是否仍然存在；再看 $t\to1$ 处噪声与 score 的尺度。常数 $\sigma$ 下的条件 SDE 终点误差为 $0.59$，改为 $\sigma\beta_t$ 后为 $0.036$。 \\
+E & 一个噪声 bug 方差正确，怎么发现？ & 检验单步增量的峰度（乘积噪声为 9）。多步后它会被中心极限定理平均掉：5 步时 MMD$^2$ 翻倍，20 步以上不可见。 \\
+E & 指标出现负值或异常大怎么办？ & 无偏 MMD$^2$ 可能为负，要报告统计噪声（这里约 $1.1\times10^{-3}$）；相对误差在分母接近 0 时没有意义（$t=0.01$ 时速度场相对误差为 33）。 \\
+E & 如何测量记忆？ & 计算生成样本到最近训练点的距离比例，并与新鲜样本的基线对照；只看分布距离会遗漏（$N=1024$ 时网络与精确最优解的 sliced-W2 几乎相同）。 \\
+\end{longtable}
+}
+
+\subsection{追问链}
+
+\begin{description}[leftmargin=1em,itemsep=2pt,font=\normalfont\bfseries]
+  \item[链 1：目标函数。] 为什么可以回归条件速度？$\to$ 两个损失为什么梯度相同？$\to$ 下界是什么，等于多少？$\to$ 怎样降低下界（OT 耦合、条件信息）？$\to$ 下界为 0 时意味着什么（确定性配对，可以 1 步生成）？
+  \item[链 2：参数化。] score、$\epsilon$、$x_0$、速度之间怎么换算？$\to$ 为什么 $\beta^2$ 加权等价于 $\epsilon$-prediction？$\to$ 换算时误差在哪里被放大？$\to$ 为什么大模型普遍使用 $v$/速度参数化\cite{salimans2022progressive,esser2024scaling}？
+  \item[链 3：采样。] ODE 和 SDE 采样怎么选？$\to$ $\sigma$ 的最优值为何存在？$\to$ 为什么噪声要随 $\beta_t$ 退出？$\to$ 少步数时 schedule 如何影响 1 步结果？$\to$ 怎样真正做到 1 步（reflow、蒸馏、consistency\cite{liu2024instaflow,song2023consistency,frans2025one}）？
+  \item[链 4：泛化。] 最优解会记忆吗？$\to$ 那为什么模型能泛化？$\to$ 怎么测记忆？$\to$ 高维中有什么后果（训练数据泄露\cite{carlini2023extracting}）？
+\end{description}
+
+\subsection{白板代码}
+
+\begin{lstlisting}
+def cfm_loss(model, path, z, g):                       # Gaussian path
+    t = torch.rand(len(z), 1, generator=g)
+    eps = torch.randn(z.shape, generator=g)
+    a, b, da, db = path.alpha(t), path.beta(t), path.dalpha(t), path.dbeta(t)
+    x = a * z + b * eps
+    target = da * z + db * eps                          # = d/dt (a z + b eps)
+    return ((model(x, t) - target) ** 2).sum(1).mean()
+
+def score_from_velocity(u, x, t, path):
+    a, b, da, db = path.alpha(t), path.beta(t), path.dalpha(t), path.dbeta(t)
+    return (a * u - da * x) / (b**2 * da - a * db * b)
+
+def ot_pair(x0, z):                                     # minibatch OT coupling
+    from scipy.optimize import linear_sum_assignment
+    r, c = linear_sum_assignment(torch.cdist(x0, z).pow(2).numpy())
+    return x0[r], z[c]
+\end{lstlisting}
+
+注意第一段中目标写成 $\dot\alpha z+\dot\beta\epsilon$，与 \cref{eq:condvel} 等价，但避免了除以 $\beta_t$，在 $t\to1$ 时数值更稳定。
+
+\subsection{静默 bug 清单}
+
+\begin{table}[H]
+\centering\small
+\caption{flow/score matching 中的静默 bug}\label{tab:bugs}
+\begin{tabularx}{\linewidth}{p{0.24\linewidth}p{0.25\linewidth}X}
+\toprule
+错误 & 症状 & 检测方法与实测影响 \\
+\midrule
+扩散系数返回 $\sigma z$（starter） & 噪声变为 $\sigma z_1z_2$，几乎看不出 & 单步增量的峰度为 9；5 步时 MMD$^2$ 翻倍 \\
+score matching 不加权 & 损失尖峰，score 误差大 & 变异系数 $1.94$；改为 $\beta_t^2$ 加权后 $0.047$ \\
+$t$ 采到 1 & $\dot\beta_t/\beta_t$ 或 $1/\beta_t^2$ 除零 & 测试 schedule 的边界；采样 $t\in[0,1)$ \\
+$\dot\beta_t$ 符号写反（$\beta_t$ 是递减的） & 样本向外发散，损失仍然收敛 & 解析导数与 autograd 对照；精确场的 ODE 样本必须落在数据上 \\
+常数 $\sigma$ 的 SDE 一直积分到 $t=1$ & 样本有散点 & 条件 SDE 终点误差 $0.59$，改 $\sigma\beta_t$ 后为 $0.036$ \\
+线性路径的目标写成 $(z-x)/(1-t)$ & $t\to1$ 时目标发散 & 改用 $z-x_0$，二者在轨迹上相等 \\
+用损失绝对值判断模型好坏 & 错误的早停或调参 & 真实误差只占损失 $0.58\%$ \\
+用相对误差报告 $t\to0$ 的速度 & 指标虚高 & $t=0.01$ 时精确速度范数为 $0.013$，相对误差 33 \\
+只看分布距离判断记忆 & 记忆被忽略 & 用最近训练点距离与新鲜样本基线 \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{研究向的开放问题}
+
+\begin{enumerate}[leftmargin=*,itemsep=1pt]
+  \item \textbf{按 $t$ 选择 score 来源。}\Cref{fig:pert} 显示换算的 score 在小 $t$ 处更准，加权 CSM 在大 $t$ 处更准。按 $t$ 混合两者，或联合训练速度与 score 两个头，能否在 SDE 采样上同时获益？
+  \item \textbf{最优 $\sigma_t$ 的形状。}在已知误差的场上（精确场加可控扰动），能否推出最优 $\sigma_t$ 与 score 误差的关系，并与 EDM 的 $S_{\text{churn}}$ 经验设置对照\cite{karras2022elucidating}？
+  \item \textbf{schedule 与少步数。}1 步结果由 $(\dot\alpha_0,\dot\beta_0/\beta_0)$ 决定。能否把 $k$ 步 Euler 的误差写成 schedule 的泛函并直接优化，与 kinetic-optimal 路径\cite{shaul2023kinetic}比较？
+  \item \textbf{记忆的转折点。}记忆比例在 $N=256$ 到 $1024$ 之间消失。转折点如何随网络宽度、训练步数和维度变化？是否与 Kadkhodaie 等人观察到的泛化转变一致\cite{kadkhodaie2024generalization}？
+\end{enumerate}
+
+%=====================================================================
+\section{讨论}
+%=====================================================================
+
+\paragraph{参照系的价值。}本文的大部分结论依赖精确的边际场：没有它，就无法把损失拆成下界和真实误差，无法判断 $t=0.01$ 处的相对误差 33 是指标问题，也无法确认 SDE 采样的误差来自网络而不是离散化。在研究新的目标函数或采样器时，先在有闭式解的分布上验证，是比看损失曲线可靠得多的方法。
+
+\paragraph{与大规模模型的联系。}本文的现象在大规模模型中都有对应：$\beta_t^2$ 加权与 $\epsilon$-prediction（DDPM）、对 $t$ 的非均匀采样与损失权重（Stable Diffusion 3 的 logit-normal\cite{esser2024scaling}、min-SNR\cite{hang2023efficient}）、为少步数而做的路径拉直（Rectified Flow、InstaFlow\cite{liu2023flow,liu2024instaflow}、OT-CFM\cite{tong2024improving}），以及对训练数据记忆的担忧\cite{carlini2023extracting,somepalli2023diffusion}。
+
+\paragraph{局限。}(1) 所有实验在二维中进行。高维下 OT 的批内近似、MMD 的带宽与记忆的度量都会改变。(2) 网络较小（4 层 MLP），没有探索容量对记忆的影响。(3) MMD 与 sliced-W2 的统计噪声限制了对 128 步时细微差别的判断；我们在图中标出了噪声下限，没有对落在下限内的差异下结论。
+
+%=====================================================================
+\section{复现}
+%=====================================================================
+\begin{lstlisting}[language=bash]
+cd solutions/iap2026/lab2-flow-score
+python -m pytest -q tests          # 16 passed, ~9 s
+python build_notebook.py           # build + execute lab_two_solution.ipynb
+python run_experiments.py --workers 7   # 39 jobs, ~18 min on 8 CPU cores
+python make_figures.py             # 8 figures + artifacts/summary.json
+cd ../../../reports/lab2 && latexmk -xelatex lab2_report.tex
+\end{lstlisting}
+环境：Python 3.12，PyTorch 2.6.0（CPU），SciPy（匈牙利算法），8 核 CPU。每个任务使用独立的 \texttt{torch.Generator} 种子，每个进程单线程。
+
+\appendix
+\section{推导}
+
+\subsection{marginalization trick}\label{app:marg}
+设对每个 $z$，$u_t(\cdot|z)$ 满足连续性方程 $\partial_tp_t(x|z)+\nabla\cdot(u_t(x|z)p_t(x|z))=0$。乘以 $p_{\text{data}}(z)$ 并对 $z$ 积分（假设可交换积分与微分），得
+\[
+\partial_tp_t(x)=-\nabla\cdot\int u_t(x|z)p_t(x|z)p_{\text{data}}(z)\dd z=-\nabla\cdot\bigl(u_t(x)p_t(x)\bigr),
+\]
+其中 $u_t$ 由 \cref{eq:marg} 定义。所以 $u_t$ 生成 $p_t$。对 score，$\nabla p_t(x)=\int\nabla p_t(x|z)p_{\text{data}}(z)\dd z$，两边除以 $p_t(x)$ 即得后验期望形式。
+
+\subsection{损失分解}\label{app:decomp}
+记 $\delta=u^\theta_t(x)-u_t(x)$，$\eta=u_t(x)-u_t(x|z)$，则 $\Lcfm=\E\|\delta\|^2+\E\|\eta\|^2+2\E[\delta\cdot\eta]$。由于 $\delta$ 只依赖 $(x,t)$，$\E[\delta\cdot\eta]=\E_{x,t}\bigl[\delta\cdot\E[\eta\mid x,t]\bigr]=0$，因为 $\E[u_t(x|z)\mid x,t]=u_t(x)$。所以 $\Lcfm=\Lfm+C$，$C=\E\|\eta\|^2$ 与 $\theta$ 无关。有限评估集上交叉项只近似为 0，这正是 \cref{fig:decomp} 中 $0.51\%$ 残差的来源。
+
+\subsection{速度与 score 的换算}\label{app:conv}
+由 $\nabla\log p_t(x|z)=(\alpha_tz-x)/\beta_t^2$ 得 $z=(x+\beta_t^2\nabla\log p_t(x|z))/\alpha_t$。代入 \cref{eq:condvel}：
+\[
+u_t(x|z)=\frac{\dot\alpha_t}{\alpha_t}x+\Bigl(\frac{\dot\alpha_t}{\alpha_t}\beta_t^2-\dot\beta_t\beta_t\Bigr)\nabla\log p_t(x|z).
+\]
+对 $z|x$ 取期望，两边分别变为 $u_t(x)$ 与 $\nabla\log p_t(x)$，即得 $u_t=a_tx+b_t\nabla\log p_t$，反解得 \cref{eq:conv}。$t=0$ 时 $\alpha_t=0$，此式需取极限；$t=1$ 时 $\beta_t=0$，分母为 $-\alpha_1\dot\beta_1\beta_1$，在 sqrt schedule 下 $\dot\beta_t\beta_t=-\frac12$，分母趋于 $\frac12$。
+
+\subsection{$\beta_t^2$ 加权与 $\epsilon$-prediction}\label{app:eps}
+$x=\alpha_tz+\beta_t\epsilon$ 时，$\nabla\log p_t(x|z)=-\epsilon/\beta_t$。令 $s^\theta_t(x)=-\epsilon^\theta_t(x)/\beta_t$，则
+\[
+\beta_t^2\bigl\|s^\theta_t(x)-\nabla\log p_t(x|z)\bigr\|^2=\beta_t^2\Bigl\|\frac{\epsilon-\epsilon^\theta_t(x)}{\beta_t}\Bigr\|^2=\|\epsilon^\theta_t(x)-\epsilon\|^2 .
+\]
+不加权的 CSM 等价于 $\E[\beta_t^{-2}\|\epsilon^\theta-\epsilon\|^2]$，在 $t\to1$ 时权重发散。Kingma 与 Gao\cite{kingma2023understanding}把不同的权重统一解释为对噪声水平的不同加权 ELBO。
+
+\subsection{1 步 Euler 的闭式结果}\label{app:onestep}
+$t=0$ 时 $\alpha_0=0$，$p_0(x|z)=\N(0,I)$ 与 $z$ 无关，后验即先验，$\E[z|x]=\bar z$。由 \cref{eq:condvel}，$u_0(x)=\dot\alpha_0\bar z+\frac{\dot\beta_0}{\beta_0}x$，1 步 Euler 给出 $x_1=(1+\frac{\dot\beta_0}{\beta_0})x_0+\dot\alpha_0\bar z$。linear 时系数为 0，sqrt 时为 $\frac12$，cosine 时为 1，与 \cref{sec:sched} 的实验排序一致。
+
+\bibliographystyle{IEEEtran}
+\bibliography{../references}
+
+\end{document}

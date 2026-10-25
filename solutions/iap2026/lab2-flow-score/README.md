@@ -1,26 +1,110 @@
 # Lab 2 — Flow Matching 与 Score Matching
 
-官方题目在 `assignments/iap2026/starter/lab_two.ipynb`。本目录留给自己的实现。
+官方题目在 `assignments/iap2026/starter/lab_two.ipynb`（只读）。本目录是自己的实现，没有参考官方解答。
 
-实现时对准：
-
-- 直线路径回归 `z−ε`；
-- score 回归 `−ε/β`；
-- `σ=0` 的 SDE 轨迹与 ODE 逐步相同；
-- `σ>0` 时漂移多 `(σ²/2) score`。
-
-个人代码放在本目录的 `code/`，不要改 `assignments/`。
-
-## toy suite 已经量过的
-
-上面四条要求都在 [toy suite](../toy-suite/README.md) 的 `fmlab` 里实现了，并且有单元测试。在二维棋盘上（3 个种子）：
-
-| 实验 | 结果（SW2，数据底噪 0.037） |
+| 文件 | 内容 |
 | --- | --- |
-| 线性路径，Euler 1 / 4 / 16 / 128 步 | 1.111 / 0.260 / 0.073 / 0.043 |
-| 余弦路径，Euler 4 步 | 0.055 |
-| 16 NFE：Heun 对 Euler | 0.046 对 0.073 |
-| SDE `σ=2`：8 步 / 128 步 | 0.084 / 0.056；ODE 为 0.134 / 0.043 |
-| 128 步、`σ=2`：去掉 score 项 / 漏掉 `1/2` / `√h` 写成 `h` | 0.307 / 0.190 / 0.527 |
+| [`lab2/core.py`](lab2/core.py) | 分布（Gaussian、GMM、checkerboard、circles、有限训练集）；sqrt / linear / cosine schedule；`GaussianPath`（条件量 + GMM 下精确的边际速度与 score + 速度→score 换算）；`LinearPath`；CFM / CSM 损失（可选 `β²` 加权、minibatch OT）；ODE / SDE 采样器 |
+| [`lab2/metrics.py`](lab2/metrics.py) | RBF-MMD²（无偏，可为负）、sliced W2、模式占比 TV |
+| [`tests/test_lab2.py`](tests/test_lab2.py) | 16 个测试：schedule 导数、条件 score 与 autograd 一致、精确边际场生成数据、CFM 下界、`σ=0` 时 SDE 等于 ODE、乘积噪声峰度为 9 等 |
+| [`lab_two_solution.ipynb`](lab_two_solution.ipynb) | 由 `build_notebook.py` 从 starter 生成并执行：填空代码、starter bug 修复、中文问答、与精确 score 的数值对照；无报错，内嵌 11 张图 |
+| `run_experiments.py` / `make_figures.py` | 39 个实验任务（7 进程，约 18 分钟）与 8 张图 |
+| [`artifacts/summary.json`](artifacts/summary.json) | 所有图背后的汇总数字，原始 JSON 在 `artifacts/raw/` |
+| [报告 PDF](../../../reports/lab2/lab2_report.pdf) | 22 页中文 LaTeX 报告：逐图讲解，另有一章面试材料（推导速记、20 道问答、追问链、白板代码、静默 bug） |
 
-toy suite 的 score 是由学到的速度换算得到的，没有单独训练 score 网络。starter 里「单独训练 score 网络，再和换算结果对比」这一步还没做。
+## 复现
+
+```bash
+python -m pytest -q solutions/iap2026/lab2-flow-score/tests   # 16 passed, ~9 s
+cd solutions/iap2026/lab2-flow-score
+python build_notebook.py                  # 生成并执行 notebook
+python run_experiments.py --workers 7     # 39 个任务 -> artifacts/raw/（--only coupling 只跑一组）
+python make_figures.py                    # PNG -> artifacts/figures/，PDF -> reports/lab2/figures/
+```
+
+全部在 CPU 上运行，每个 worker `torch.set_num_threads(1)`，种子写死，3 个种子。
+
+## starter 里的静默 bug
+
+Langevin flow SDE（cell 34、57）的扩散系数写成 `self.sigma * torch.randn_like(x)`，模拟器还会再乘一次 `√h·z`，于是每步噪声是 `σ√h·z₁z₂`。方差仍是 1，代码不报错；但峰度是 9 而不是 3。notebook 中改为 `torch.ones_like(x)`。下文第 4 节量了它的影响：只有 5 步时看得出来。
+
+## 结果
+
+评价指标的统计噪声：2000 个样本时 MMD² 约 1.1e-3；4000 个样本时两组真实 checkerboard 之间的 sliced W2 为 0.119 ± 0.027。落在噪声内的差别不下结论。
+
+### 1. 路径长什么样
+
+![paths](artifacts/figures/fig01_paths.png)
+
+上排是同一个 `z` 的条件 ODE / SDE。常数 `σ=2.5` 的条件 SDE 终点离 `z` 的中位距离是 0.59，`σ_t = 2.5β_t` 时是 0.036：`t→1` 时噪声必须退出。
+
+### 2. 损失 = 与 θ 无关的下界 + 真实误差
+
+![loss](artifacts/figures/fig02_loss_decomposition.png)
+
+| | 下界 | 末损失 | 真实误差（对精确 GMM 场） |
+| --- | --- | --- | --- |
+| flow matching | 19.56 | 19.64 | 0.113（占损失 0.58%） |
+| score matching | 7.42 | 7.54 | 0.126 |
+
+损失「几乎不降」时，真实误差其实降了 20 倍。右图：不加权 score matching 的小批量损失变异系数 1.94，`β²` 加权（即 ε-prediction）后 0.047。
+
+### 3. score：直接学还是由速度换算
+
+![per-t](artifacts/figures/fig03_per_t_error.png)
+
+| t | 0.01 | 0.5 | 0.99 |
+| --- | --- | --- | --- |
+| CSM 不加权 | 0.128 | 0.199 | 0.329 |
+| CSM `β²` 加权 | 0.071 | 0.084 | 0.167 |
+| 由速度换算 | **0.0035** | 0.092 | 0.440 |
+
+换算公式在 `t→0` 时把速度误差乘上 `α_t≈0`，所以很准；`t→1` 时分母趋于 1/2，而速度的量级（约 10）远大于 score（约 1.4），误差被放大。`t=0.01` 处速度的相对误差为 33：此时精确速度几乎相消，范数只有 0.013，这是指标的问题而不是网络的问题。
+
+![fields](artifacts/figures/fig04_score_fields.png)
+
+### 4. SDE 采样
+
+![sde](artifacts/figures/fig05_sde_sampling.png)
+
+- 精确场：所有 `σ` 都在噪声内，SDE 确实保持边际。
+- 学到的场：ODE 为 0.0061，`σ=0.5` 时为 0.0032，`σ=3` 时为 0.012。少量噪声纠正速度误差，太多噪声放大 score 误差。
+- `σ_t = σβ_t` 更稳健：`σ=3` 时 0.0056，常数 `σ` 为 0.0121。
+- 乘积噪声 bug：5 步时 MMD² 0.0055 对 0.0025，20 步以上不可分辨。`k` 步累加的峰度是 `3 + 6/k`，中心极限定理把它抹平了。
+
+### 5. schedule 与少步数
+
+![schedules](artifacts/figures/fig06_schedules.png)
+
+| Euler 步数 | 1 | 8 | 128 |
+| --- | --- | --- | --- |
+| cosine | **1.75** | **0.27** | 0.158 |
+| sqrt | 2.30 | 0.39 | 0.129 |
+| linear（CondOT） | 2.78 | 0.48 | 0.155 |
+
+（sliced W2，噪声下限 0.119。）1 步的排序可以直接算：`t=0` 时后验就是先验，`u_0(x) = α̇₀ z̄ + (β̇₀/β₀) x`，1 步后 linear 全部坍缩到 `z̄`，sqrt 剩 `x₀/2`，cosine 保留 `x₀`。条件路径是直线，不代表少步数最好。precision（落在黑格的比例）则是 linear 最高（32 步 0.891）。
+
+### 6. 独立耦合与 minibatch OT
+
+![coupling](artifacts/figures/fig07_coupling.png)
+
+| 源 → checkerboard | CFM 末损失 | 直线度 | 1 步 sliced W2 | 训练时间 |
+| --- | --- | --- | --- | --- |
+| 高斯，独立 | 8.49 | 1.062 | 2.74 | 47 s |
+| 高斯，OT | **0.12** | **1.00007** | **0.119** | 904 s |
+| circles，独立 | 22.6 | 3.19 | 2.01 | 45 s |
+| circles，OT | **0.26** | **1.0008** | **0.130** | 373 s |
+
+OT 让条件速度几乎由 `x` 决定，损失下界随之消失，1 步就到噪声下限。OT 并没有降低流映射的传输代价：独立配对代价 18.5，独立耦合学到的流映射 7.26，OT 7.54，批内 OT 7.39。收益在直线度。
+
+### 7. 记忆与泛化
+
+![memo](artifacts/figures/fig08_memorisation.png)
+
+| 训练集大小 N | 16 | 64 | 256 | 1024 |
+| --- | --- | --- | --- | --- |
+| 网络：离训练点 < 0.1 的比例 | 0.927 | 0.435 | 0.235 | 0.471 |
+| 新鲜样本基线 | 0.009 | 0.037 | 0.144 | 0.467 |
+| CFM 精确最优解 | 1.0 | 1.0 | 1.0 | 1.0 |
+
+CFM 在经验分布上的最优解 100% 记忆训练集；网络在 `N=1024` 时与基线不可区分。泛化来自网络和训练过程，不来自目标函数。记忆比例随训练步数持续上升（`N=16`：0.13 → 0.93）。

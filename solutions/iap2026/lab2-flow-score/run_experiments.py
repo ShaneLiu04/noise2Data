@@ -1,0 +1,331 @@
+"""Lab 2 extended experiments. One JSON per job in artifacts/raw/<family>/.
+
+    python run_experiments.py [--workers 8] [--only fm_sm,paths,coupling,memo]
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import math
+import time
+from concurrent.futures import ProcessPoolExecutor, as_completed
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent
+RAW = ROOT / "artifacts" / "raw"
+SEEDS = (0, 1, 2)
+
+
+def _setup(seed):
+    import sys
+
+    import torch
+
+    sys.path.insert(0, str(ROOT))
+    torch.set_num_threads(1)
+    torch.manual_seed(seed)
+    return torch
+
+
+def _gmm():
+    from lab2 import core
+
+    return core.GaussianMixture.symmetric_2D(nmodes=5, std=1.0, scale=10.0)
+
+
+# --------------------------------------------------------------------------- 1. flow vs score on the notebook's GMM
+
+
+def run_fm_sm(job):
+    """Loss = floor + true error; per-t score errors of three estimators; SDE sampling sweep."""
+    torch = _setup(job["seed"])
+    from lab2 import core
+    from lab2.metrics import mmd_rbf, occupancy_tv
+
+    gmm = _gmm()
+    path = core.GaussianPath(gmm, core.SqrtSchedule())
+    g = torch.Generator().manual_seed(job["seed"])
+    ge = torch.Generator().manual_seed(1000 + job["seed"])
+    steps, bs = job["steps"], 1000
+
+    # fixed evaluation set, t in [0, 0.99]
+    n_eval = 20000
+    z = gmm.sample(n_eval, generator=ge)
+    t = torch.rand(n_eval, 1, generator=ge) * 0.99
+    x = path.sample_conditional(z, t, ge)
+    u_c, u_true = path.conditional_velocity(x, z, t), path.marginal_velocity(x, t)
+    s_c, s_true = path.conditional_score(x, z, t), path.marginal_score(x, t)
+    floor = {"flow": ((u_c - u_true) ** 2).sum(1).mean().item(), "score": ((s_c - s_true) ** 2).sum(1).mean().item()}
+
+    curves = {}
+
+    def tracker(name, target_c, target_true):
+        rows = []
+
+        def cb(step, model):
+            with torch.no_grad():
+                pred = model(x, t)
+                rows.append({"step": step, "loss": ((pred - target_c) ** 2).sum(1).mean().item(),
+                             "err": ((pred - target_true) ** 2).sum(1).mean().item()})
+            model.train()
+
+        curves[name] = rows
+        return cb
+
+    models = {}
+    specs = (("flow", lambda m: core.cfm_loss(m, path, bs, g), u_c, u_true),
+             ("score", lambda m: core.csm_loss(m, path, bs, g), s_c, s_true),
+             ("score_beta2", lambda m: core.csm_loss(m, path, bs, g, weighting="beta2"), s_c, s_true))
+    train_loss = {}
+    for name, lf, tc, tt in specs:
+        m = core.MLPField(2)
+        train_loss[name] = core.train(m, lambda m=m, lf=lf: lf(m), steps, log_every=max(steps // 30, 1),
+                                      callback=tracker(name, tc, tt))[:: max(steps // 300, 1)]
+        models[name] = m
+    flow = models["flow"]
+    from_flow = lambda xx, tt: path.score_from_velocity(flow(xx, tt), xx, tt)  # noqa: E731
+
+    # per-t relative errors
+    per_t = []
+    with torch.no_grad():
+        for tv in [0.01, 0.05] + [k / 10 for k in range(1, 10)] + [0.95, 0.99]:
+            zz = gmm.sample(4000, generator=ge)
+            tt = torch.full((4000, 1), tv)
+            xx = path.sample_conditional(zz, tt, ge)
+            st, ut = path.marginal_score(xx, tt), path.marginal_velocity(xx, tt)
+            rel = lambda est, ref: ((est - ref).norm(dim=1).mean() / ref.norm(dim=1).mean()).item()  # noqa: E731
+            per_t.append({"t": tv, "flow": rel(flow(xx, tt), ut), "score": rel(models["score"](xx, tt), st),
+                          "score_beta2": rel(models["score_beta2"](xx, tt), st), "from_flow": rel(from_flow(xx, tt), st)})
+
+    # SDE sampling sweep
+    ref = gmm.sample(2000, generator=ge)
+    fields = {"learned": (flow, models["score"]), "exact": (path.marginal_velocity, path.marginal_score)}
+    sde = []
+
+    def evaluate(xs):
+        ok = torch.isfinite(xs).all(1)
+        frac = ok.float().mean().item()
+        xs = xs[ok]
+        if len(xs) < 100:
+            return {"finite": frac, "mmd": None, "tv": None}
+        return {"finite": frac, "mmd": mmd_rbf(xs, ref), "tv": occupancy_tv(xs, gmm.means, gmm.probs)}
+
+    with torch.no_grad():
+        for fname, (vel, sc) in fields.items():
+            for n_steps in (100, 300, 1000):
+                for sigma in (0.0, 0.5, 1.0, 2.0, 3.0):
+                    for sched in ("const", "beta"):
+                        if sigma == 0 and sched == "beta":
+                            continue
+                        x0 = torch.randn(2000, 2, generator=g)
+                        xs = core.sample_sde(vel, sc, x0, n_steps, sigma, beta=path.s.beta if sched == "beta" else None, generator=g)
+                        sde.append({"field": fname, "steps": n_steps, "sigma": sigma, "sched": sched, "noise": "gaussian", **evaluate(xs)})
+            for sigma in (1.0, 2.0, 3.0):
+                x0 = torch.randn(2000, 2, generator=g)
+                xs = core.sample_sde(vel, sc, x0, 300, sigma, generator=g, noise="product")
+                sde.append({"field": fname, "steps": 300, "sigma": sigma, "sched": "const", "noise": "product", **evaluate(xs)})
+        for sname, sc in (("score_beta2", models["score_beta2"]), ("from_flow", from_flow)):
+            for sigma in (1.0, 2.0):
+                x0 = torch.randn(2000, 2, generator=g)
+                xs = core.sample_sde(flow, sc, x0, 300, sigma, generator=g)
+                sde.append({"field": f"learned_{sname}", "steps": 300, "sigma": sigma, "sched": "const", "noise": "gaussian", **evaluate(xs)})
+        samples = {}
+        if job["seed"] == 0:
+            for key, sigma, noise in (("ode", 0.0, "gaussian"), ("sde2", 2.0, "gaussian"), ("sde2_bug", 2.0, "product")):
+                x0 = torch.randn(1500, 2, generator=torch.Generator().manual_seed(7))
+                samples[key] = core.sample_sde(flow, models["score"], x0, 300, sigma, generator=torch.Generator().manual_seed(8), noise=noise).tolist()
+
+    return {"floor": floor, "curves": curves, "train_loss": train_loss, "per_t": per_t, "sde": sde, "samples": samples}
+
+
+# --------------------------------------------------------------------------- 2. schedules on the checkerboard
+
+
+def _quality(xs, data, ref, metrics):
+    ok = torch_finite(xs)
+    xs = xs[ok]
+    return {"sw2": metrics.sliced_w2(xs, ref), "mmd": metrics.mmd_rbf(xs[:2000], ref[:2000]),
+            "precision": data.inside(xs).float().mean().item()}
+
+
+def torch_finite(xs):
+    import torch
+
+    return torch.isfinite(xs).all(1)
+
+
+def _eval_flow(model, source, data, g, n=4000, steps_list=(1, 2, 4, 8, 16, 32, 128)):
+    import torch
+
+    from lab2 import core, metrics
+
+    ref = data.sample(n, generator=torch.Generator().manual_seed(4242))
+    x0 = source.sample(n, generator=g)
+    rows = []
+    for k in steps_list:
+        xs = core.sample_ode(model, x0, k)
+        rows.append({"steps": k, **_quality(xs, data, ref, metrics)})
+    traj = core.sample_ode(model, x0, 128, return_traj=True)
+    seg = (traj[:, 1:] - traj[:, :-1]).norm(dim=-1).sum(1)
+    disp = (traj[:, -1] - traj[:, 0]).norm(dim=-1)
+    straight = (seg / disp.clamp_min(1e-6)).median().item()
+    cost = ((traj[:, -1] - traj[:, 0]) ** 2).sum(1).mean().item()
+    return rows, straight, cost, traj
+
+
+def run_paths(job):
+    torch = _setup(job["seed"])
+    from lab2 import core
+
+    data = core.Checkerboard()
+    path = core.GaussianPath(data, core.SCHEDULES[job["schedule"]])
+    g = torch.Generator().manual_seed(job["seed"])
+    model = core.MLPField(2)
+    losses = core.train(model, lambda: core.cfm_loss(model, path, 2000, g), job["steps"])
+    with torch.no_grad():
+        rows, straight, cost, traj = _eval_flow(model, path.source, data, g)
+        # spread of the regression target: why the sqrt path is harder to fit near t = 1
+        tg = []
+        for tv in (0.1, 0.5, 0.9, 0.99):
+            z = data.sample(4000, generator=g)
+            tt = torch.full((4000, 1), tv)
+            xx = path.sample_conditional(z, tt, g)
+            tg.append({"t": tv, "target_rms": path.conditional_velocity(xx, z, tt).norm(dim=1).pow(2).mean().sqrt().item()})
+        samples = {}
+        if job["seed"] == 0:
+            x0 = path.source.sample(1500, generator=torch.Generator().manual_seed(5))
+            for k in (2, 8, 128):
+                samples[str(k)] = core.sample_ode(model, x0, k).tolist()
+    return {"rows": rows, "straightness": straight, "cost": cost, "target": tg,
+            "final_loss": sum(losses[-200:]) / 200, "samples": samples,
+            "traj": traj[:40, ::4].tolist() if job["seed"] == 0 else None}
+
+
+# --------------------------------------------------------------------------- 3. coupling: independent vs minibatch OT
+
+
+def run_coupling(job):
+    torch = _setup(job["seed"])
+    from lab2 import core
+
+    data = core.Checkerboard()
+    source = core.Gaussian.isotropic(2, 1.0) if job["source"] == "gauss" else core.Circles()
+    path = core.LinearPath(source, data)
+    g = torch.Generator().manual_seed(job["seed"])
+    model = core.MLPField(2, (100, 100, 100, 100))
+    coupling = core.minibatch_ot if job["coupling"] == "ot" else None
+    t0 = time.perf_counter()
+    losses = core.train(model, lambda: core.cfm_loss(model, path, 512, g, coupling=coupling), job["steps"])
+    train_s = time.perf_counter() - t0
+    with torch.no_grad():
+        rows, straight, cost, traj = _eval_flow(model, source, data, g)
+    return {"rows": rows, "straightness": straight, "cost": cost, "train_seconds": train_s,
+            "final_loss": sum(losses[-200:]) / 200, "loss_curve": losses[::50],
+            "traj": traj[:60, ::4].tolist() if job["seed"] == 0 else None}
+
+
+# --------------------------------------------------------------------------- 4. memorisation with a finite training set
+
+
+def run_memo(job):
+    torch = _setup(job["seed"])
+    from lab2 import core, metrics
+
+    data = core.Checkerboard()
+    g = torch.Generator().manual_seed(job["seed"])
+    N = job["n_train"]
+    train_pts = data.sample(N if N else 2048, generator=torch.Generator().manual_seed(77 + job["seed"]))
+    train_data = core.FiniteSet(train_pts) if N else data
+    path = core.GaussianPath(train_data, core.LinearSchedule())
+    ref = data.sample(4000, generator=torch.Generator().manual_seed(4242))
+    delta = 0.1
+
+    def memo_frac(xs):
+        return (torch.cdist(xs, train_pts).min(1).values < delta).float().mean().item()
+
+    hist = []
+
+    def cb(step, model):
+        with torch.no_grad():
+            xs = core.sample_ode(model, torch.randn(1000, 2, generator=torch.Generator().manual_seed(9)), 64)
+            hist.append({"step": step, "memo": memo_frac(xs), "sw2": metrics.sliced_w2(xs, ref[:1000])})
+        model.train()
+
+    model = core.MLPField(2, (128, 128, 128, 128))
+    core.train(model, lambda: core.cfm_loss(model, path, 1000, g), job["steps"], log_every=job["steps"] // 10, callback=cb)
+    out = {"n_train": N, "hist": hist}
+    with torch.no_grad():
+        x0 = torch.randn(3000, 2, generator=g)
+        xs = core.sample_ode(model, x0, 128)
+        out["net"] = {"memo": memo_frac(xs), "sw2": metrics.sliced_w2(xs, ref[:3000]), "precision": data.inside(xs).float().mean().item(),
+                      "mmd": metrics.mmd_rbf(xs[:2000], ref[:2000])}
+        fresh = data.sample(3000, generator=g)
+        out["baseline_memo"] = memo_frac(fresh)
+        if N:
+            emp = core.GaussianPath(core.GaussianMixture(train_pts, torch.zeros(N), torch.ones(N)), core.LinearSchedule())
+            xe = core.sample_ode(emp.marginal_velocity, x0, 128, t1=1 - 1e-3)
+            out["exact_empirical"] = {"memo": memo_frac(xe), "sw2": metrics.sliced_w2(xe, ref[:3000]),
+                                      "precision": data.inside(xe).float().mean().item()}
+        if job["seed"] == 0:
+            out["samples"] = xs[:1500].tolist()
+            out["train_pts"] = train_pts[:1024].tolist()
+            if N:
+                out["samples_exact"] = xe[:1500].tolist()
+    return out
+
+
+RUNNERS = {"fm_sm": run_fm_sm, "paths": run_paths, "coupling": run_coupling, "memo": run_memo}
+
+
+def jobs():
+    out = [{"family": "fm_sm", "seed": s, "steps": 6000, "name": f"fm_sm_seed{s}"} for s in SEEDS]
+    for sch in ("sqrt", "linear", "cosine"):
+        out += [{"family": "paths", "schedule": sch, "seed": s, "steps": 8000, "name": f"paths_{sch}_seed{s}"} for s in SEEDS]
+    for src in ("gauss", "circles"):
+        for cp in ("indep", "ot"):
+            out += [{"family": "coupling", "source": src, "coupling": cp, "seed": s, "steps": 8000,
+                     "name": f"coupling_{src}_{cp}_seed{s}"} for s in SEEDS]
+    for n in (16, 64, 256, 1024, 0):
+        out += [{"family": "memo", "n_train": n, "seed": s, "steps": 10000, "name": f"memo_N{n}_seed{s}"} for s in SEEDS]
+    weight = {"fm_sm": 5, "coupling": 4, "memo": 3, "paths": 2}
+    return sorted(out, key=lambda j: -weight[j["family"]])
+
+
+def execute(job):
+    t0 = time.perf_counter()
+    result = RUNNERS[job["family"]](job)
+    result["job"] = job
+    result["wall_seconds"] = time.perf_counter() - t0
+    out = RAW / job["family"] / f"{job['name']}.json"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps(result))
+    return job["name"], result["wall_seconds"]
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--workers", type=int, default=8)
+    ap.add_argument("--only", default="")
+    ap.add_argument("--quick", action="store_true", help="tiny step counts for a smoke test (not for the report)")
+    args = ap.parse_args()
+    todo = jobs()
+    if args.only:
+        keep = set(args.only.split(","))
+        todo = [j for j in todo if j["family"] in keep]
+    if args.quick:
+        for j in todo:
+            j["steps"] = 60
+        todo = [j for j in todo if j["seed"] == 0]
+    print(f"{len(todo)} jobs on {args.workers} workers", flush=True)
+    t0 = time.perf_counter()
+    with ProcessPoolExecutor(args.workers) as pool:
+        futures = [pool.submit(execute, j) for j in todo]
+        for i, f in enumerate(as_completed(futures), 1):
+            name, s = f.result()
+            print(f"[{i:3d}/{len(todo)}] {name:32s} {s:7.1f}s", flush=True)
+    print(f"done in {time.perf_counter() - t0:.0f}s", flush=True)
+
+
+if __name__ == "__main__":
+    main()
