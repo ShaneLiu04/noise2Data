@@ -1,0 +1,40 @@
+# Pinned sources. Access date is the date this index was written.
+access_date: 2026-10-25
+course:
+  url: https://diffusion.csail.mit.edu/2026/index.html
+  notes_arxiv: "2506.02070"
+  labs_repo: https://github.com/eje24/iap-diffusion-labs
+  labs_commit: 0a9f2e35fae086510d9d507f024abdcf4511ec74
+papers:
+  - id: fm
+    arxiv: "2210.02747"
+  - id: rf
+    arxiv: "2209.03003"
+  - id: si
+    arxiv: "2303.08797"
+  - id: sde
+    arxiv: "2011.13456"
+  - id: ddpm
+    arxiv: "2006.11239"
+  - id: cfg
+    arxiv: "2207.12598"
+  - id: cg
+    arxiv: "2105.05233"
+  - id: vae
+    arxiv: "1312.6114"
+  - id: ldm
+    arxiv: "2112.10752"
+  - id: dit
+    arxiv: "2212.09748"
+  - id: sd3
+    arxiv: "2403.03206"
+  - id: d3pm
+    arxiv: "2107.03006"
+  - id: ctdd
+    arxiv: "2205.14987"
+  - id: dfm
+    arxiv: "2407.15595"
+  - id: sedd
+    arxiv: "2310.16834"
+  - id: gm
+    arxiv: "2410.20587"

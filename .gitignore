@@ -1,0 +1,40 @@
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.venv/
+venv/
+
+# Editor and build noise
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+*.aux
+*.log
+!solutions/iap2026/toy-suite/artifacts/run_full.log
+*.out
+
+# Secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+credentials.json
+
+# Local clones of upstream (the snapshot we keep is assignments/ and slides/)
+_tmp/
+_upstream/
+
+# Personal training artifacts
+solutions/**/checkpoints/
+solutions/**/outputs/
+solutions/**/runs/
+solutions/**/wandb/
+solutions/**/*.pt
+solutions/**/*.pth
+solutions/**/*.ckpt
+solutions/**/*.safetensors

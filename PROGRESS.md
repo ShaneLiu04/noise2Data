@@ -1,0 +1,36 @@
+# 学习进度
+
+勾选的条目都链到对应的笔记、测试或实现。
+
+## 准备
+
+- [x] 课程地图、上游 commit、幻灯片快照（见 [UPSTREAM.md](UPSTREAM.md)）
+- [x] 六讲中文笔记（速览卡、推导、追问链、自测、实测；`python notes/check_notes.py`）
+- [x] 可口算恒等式的单元测试：`experiments/checks/test_core_identities.py`
+- [x] Lab 1–3 官方 starter 快照（blob sha 与 commit `0a9f2e35` 一致，见 [UPSTREAM.md](UPSTREAM.md)）
+
+## 实验（[toy suite](solutions/iap2026/toy-suite/README.md)）
+
+- [x] 从头实现 `fmlab`：路径、速度场、CFM 训练、Euler / Heun / EM、CFG、masked 离散 flow，21 个测试
+- [x] 积分器：误差阶、OU 方差、`√h` 与 `h` 的对比
+- [x] Flow matching：两种数据、两种 schedule、步数扫描、Heun 按 NFE 比较
+- [x] SDE：`σ` 扫描，以及三种系数写错的情况
+- [x] CFG：`η × w` 网格，三个指标
+- [x] 潜空间：64 维原空间对比 PCA 的 8 维和 2 维
+- [x] 离散：步数对比相邻违规率
+- [x] 数字已写回 [README](README.md)、[PORTFOLIO](interview/PORTFOLIO.md)、题库和笔记
+
+## 面试出口
+
+- [x] [作品集](interview/PORTFOLIO.md)：六个故事，每个包括 20 秒版、STAR、配图和「不能推出」
+- [x] [白板编码](interview/CODING.md)、[系统设计](interview/SYSTEM-DESIGN.md)、[模拟面试](interview/MOCK.md)、[论文](interview/PAPERS.md)
+- [x] [公式卡](interview/FORMULAS.md)、[问答](interview/COURSE-QA.md)、[题库 Q1–Q20](interview/QUESTION-BANK.md)、[工程](interview/ENGINEERING.md)
+
+## 还没做
+
+- [ ] 官方 notebook：Lab 1 的 Langevin，Lab 2 单独训练的 score 网络，Lab 3 的 MNIST、VAE、DiT
+- [ ] 余弦 schedule 的优势在调整时间网格后是否还在
+- [ ] 128 步时 SDE 略差于 ODE 的原因（对 score 换算做消融）
+- [ ] 离散实验换成带注意力的后验网络
+- [ ] Generator matching 作为 L2 与 L5 的共同语言，补一页对照
+- [ ] 若课程页更新了幻灯片，按 `UPSTREAM.md` 的步骤重新下载，并修改笔记里依赖页码的句子
