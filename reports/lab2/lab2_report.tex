@@ -50,7 +50,7 @@
 \maketitle
 
 \begin{abstract}
-本文完成 MIT 6.S184（IAP 2026）Lab 2 的全部编程题与问答题，并在课程要求之外做了 8 组共 99 个可复现的实验任务（每个设置 3 个随机种子）。实现上，我们给出 Gaussian 条件概率路径（三种 schedule）、线性条件路径、条件 flow matching（CFM）与条件 score matching（CSM）损失、由速度场换算 score 的公式、小批量最优传输（minibatch OT）耦合，以及 ODE/SDE 采样器；并利用「GMM 数据在 Gaussian 路径下的边际仍是 GMM」这一事实，写出精确的边际速度场与边际 score，作为评价网络的参照系。16 个单元测试把每个闭式结论变成断言。我们还发现并修复了 starter 中一个不报错的 bug：SDE 的扩散系数返回 $\sigma z$ 而非 $\sigma$，使每步噪声变成两个高斯的乘积 $\sigma z_1z_2$。主要结论如下。(1) CFM 损失等于一个与参数无关的下界加上真实误差：下界为 $19.56$，训练末损失为 $19.64$，真实误差 $0.113$ 只占损失的 $0.58\%$，分解的相对误差在 $0.51\%$ 以内；因此损失曲线「几乎不降」并不说明没学到东西。(2) 不加权的 score matching 小批量损失的变异系数为 $1.94$，按 $\beta_t^2$ 加权（等价于 $\epsilon$-prediction）后降为 $0.047$，score 的相对误差也从 $0.13$--$0.33$ 降到 $0.06$--$0.17$。(3) 由速度场换算出的 score 在 $t\le0.1$ 时比直接学的 score 准一个数量级（$t=0.01$ 时 $0.0035$），在 $t\to1$ 时反而更差（$0.44$）；我们给出了误差放大系数的解释。(4) SDE 采样时，学到的场在 $\sigma\approx0.5$--$1$ 时 MMD$^2$ 最低，$\sigma_t=\sigma\beta_t$ 比常数 $\sigma$ 更稳健（$\sigma=3$ 时 $0.0056$ 对 $0.0121$）；starter 的乘积噪声 bug 只在 5 步时可见（MMD$^2$ 翻倍），20 步以上被中心极限定理抹平，正因如此它是「静默」的。(5) 在 checkerboard 上，cosine schedule 在少步数时最好（1 步 sliced-W2 $1.75$，linear 为 $2.78$），我们用 $t=0$ 处的边际速度解析地解释了这一排序。(6) minibatch OT 把 CFM 损失从 $8.49$ 降到 $0.12$，轨迹直线度从 $1.062$ 变为 $1.00007$，1 步 Euler 的 sliced-W2 从 $2.74$ 降到 $0.119$，与两组独立真实样本之间的统计下限 $0.119$ 相同；代价是训练慢 19 倍。(7) 在有限训练集上，CFM 损失的精确最优解 100\% 记忆训练点；网络在 $N=16$ 时记忆 $92.7\%$，$N=1024$ 时与「新鲜样本」的基线 $0.467$ 无法区分。泛化来自网络与训练过程，而不是目标函数。针对三个面试追问，我们又做了 24 个任务：(8) 一轮 reflow 把高斯源的 1 步 sliced-W2 从 $2.69$ 降到 $0.150$，与该模型自己的 128 步（$0.148$）相同，但没有达到对真实数据做 OT 的 $0.119$；circles 源的 128 步距离从 $0.191$ 变到 $0.222$，轨迹直了，分布没有变好。(9) 固定 64 个训练点，隐藏层宽度从 16 增到 256，记忆比例从 $0.073$ 升到 $0.567$，而 sliced-W2 只随训练点的抽样变化、不随宽度变化。(10) SDE 全程使用由速度换算的 score 时 MMD$^2$ 为 $0.0104$，全程使用 $\beta_t^2$ 加权的 score 网络为 $0.0024$；只在 $t<0.25$ 使用换算 score 为 $0.0020$，与后者的差别落在 2000 个样本的噪声以内。(11) 在 $N\in\{16,\dots,1024\}\times$ 宽度 $\in\{16,64,256\}$ 的 36 任务网格上，超额记忆对 $N/\text{宽度}$ 作图后四条曲线重合：$N/\text{宽度}=1/16$ 时 $0.96$，$=1$ 时 $0.11$--$0.17$，$=4$ 时 $0.02$--$0.04$，$\ge16$ 时不超过 0；记忆由容量与数据量之比决定，而不是宽度本身。每一节末尾总结了对应的面试要点，\cref{sec:interview} 把全部结论整理为推导速记、高频问答、追问链、白板代码与静默 bug 清单。
+本文完成 MIT 6.S184（IAP 2026）Lab 2 的全部编程题与问答题，并在课程要求之外做了 8 组共 99 个可复现的实验任务，另有深度 48 个与训练步数 36 个（每个设置 3 个随机种子，\cref{sec:capacity}）。实现上，我们给出 Gaussian 条件概率路径（三种 schedule）、线性条件路径、条件 flow matching（CFM）与条件 score matching（CSM）损失、由速度场换算 score 的公式、小批量最优传输（minibatch OT）耦合，以及 ODE/SDE 采样器；并利用「GMM 数据在 Gaussian 路径下的边际仍是 GMM」这一事实，写出精确的边际速度场与边际 score，作为评价网络的参照系。16 个单元测试把每个闭式结论变成断言。我们还发现并修复了 starter 中一个不报错的 bug：SDE 的扩散系数返回 $\sigma z$ 而非 $\sigma$，使每步噪声变成两个高斯的乘积 $\sigma z_1z_2$。主要结论如下。(1) CFM 损失等于一个与参数无关的下界加上真实误差：下界为 $19.56$，训练末损失为 $19.64$，真实误差 $0.113$ 只占损失的 $0.58\%$，分解的相对误差在 $0.51\%$ 以内；因此损失曲线「几乎不降」并不说明没学到东西。(2) 不加权的 score matching 小批量损失的变异系数为 $1.94$，按 $\beta_t^2$ 加权（等价于 $\epsilon$-prediction）后降为 $0.047$，score 的相对误差也从 $0.13$--$0.33$ 降到 $0.06$--$0.17$。(3) 由速度场换算出的 score 在 $t\le0.1$ 时比直接学的 score 准一个数量级（$t=0.01$ 时 $0.0035$），在 $t\to1$ 时反而更差（$0.44$）；我们给出了误差放大系数的解释。(4) SDE 采样时，学到的场在 $\sigma\approx0.5$--$1$ 时 MMD$^2$ 最低，$\sigma_t=\sigma\beta_t$ 比常数 $\sigma$ 更稳健（$\sigma=3$ 时 $0.0056$ 对 $0.0121$）；starter 的乘积噪声 bug 只在 5 步时可见（MMD$^2$ 翻倍），20 步以上被中心极限定理抹平，正因如此它是「静默」的。(5) 在 checkerboard 上，cosine schedule 在少步数时最好（1 步 sliced-W2 $1.75$，linear 为 $2.78$），我们用 $t=0$ 处的边际速度解析地解释了这一排序。(6) minibatch OT 把 CFM 损失从 $8.49$ 降到 $0.12$，轨迹直线度从 $1.062$ 变为 $1.00007$，1 步 Euler 的 sliced-W2 从 $2.74$ 降到 $0.119$，与两组独立真实样本之间的统计下限 $0.119$ 相同；代价是训练慢 19 倍。(7) 在有限训练集上，CFM 损失的精确最优解 100\% 记忆训练点；网络在 $N=16$ 时记忆 $92.7\%$，$N=1024$ 时与「新鲜样本」的基线 $0.467$ 无法区分。泛化来自网络与训练过程，而不是目标函数。针对三个面试追问，我们又做了 24 个任务：(8) 一轮 reflow 把高斯源的 1 步 sliced-W2 从 $2.69$ 降到 $0.150$，与该模型自己的 128 步（$0.148$）相同，但没有达到对真实数据做 OT 的 $0.119$；circles 源的 128 步距离从 $0.191$ 变到 $0.222$，轨迹直了，分布没有变好。(9) 固定 64 个训练点，隐藏层宽度从 16 增到 256，记忆比例从 $0.073$ 升到 $0.567$，而 sliced-W2 只随训练点的抽样变化、不随宽度变化。(10) SDE 全程使用由速度换算的 score 时 MMD$^2$ 为 $0.0104$，全程使用 $\beta_t^2$ 加权的 score 网络为 $0.0024$；只在 $t<0.25$ 使用换算 score 为 $0.0020$，与后者的差别落在 2000 个样本的噪声以内。(11) 在 $N\in\{16,\dots,1024\}\times$ 宽度 $\in\{16,64,256\}$ 的 36 任务网格上，超额记忆对 $N/\text{宽度}$ 作图后四条曲线重合：$N/\text{宽度}=1/16$ 时 $0.96$，$=1$ 时 $0.11$--$0.17$，$=4$ 时 $0.02$--$0.04$，$\ge16$ 时不超过 0；记忆由容量与数据量之比决定，而不是宽度本身。每一节末尾总结了对应的面试要点，\cref{sec:interview} 把全部结论整理为推导速记、高频问答、追问链、白板代码与静默 bug 清单。
 \end{abstract}
 
 \tableofcontents
@@ -77,7 +77,7 @@ Flow matching\cite{lipman2023flow,liu2023flow,albergo2023building} 与 score-bas
 \begin{enumerate}[leftmargin=*,itemsep=2pt]
   \item \textbf{完成全部作业}。6 个编程题与 Problem 4.3 问答（\cref{sec:answers}），并给出可执行的 notebook（\texttt{lab\_two\_solution}）：运行无报错，内嵌 11 张图，附加的数值检查单元把两种 score 估计与精确 score 对照。
   \item \textbf{可验证的实现}。独立的 Python 包 \texttt{lab2} 与 16 个单元测试（\cref{sec:impl}），并找到 starter 中一个静默 bug（\cref{sec:bug}）。
-  \item \textbf{定量实验}。8 组共 99 个任务。前 39 个在 7 个 CPU 进程上并行，用时约 18 分钟；针对面试追问追加的 24 个用时 264 秒，$N\times$ 宽度网格的 36 个用时 383 秒（\cref{sec:exp,sec:interview-exp}）。
+  \item \textbf{定量实验}。8 组共 99 个任务，另有深度 48 个与训练步数 36 个（\cref{sec:capacity}）。前 39 个在 7 个 CPU 进程上并行，用时约 18 分钟；针对面试追问追加的 24 个用时 264 秒，$N\times$ 宽度网格的 36 个用时 383 秒（\cref{sec:exp,sec:interview-exp}）。
   \item \textbf{面向面试的整理}（\cref{sec:interview}）。
 \end{enumerate}
 
@@ -158,7 +158,7 @@ $\sigma_t\equiv0$ 时退化为 probability-flow ODE。
   \item \texttt{lab2/core.py}：分布（\texttt{Gaussian}、\texttt{GaussianMixture}、\texttt{Checkerboard}、\texttt{Circles}、\texttt{FiniteSet}）；三种 schedule，其导数直接写出解析式；\texttt{GaussianPath}（条件采样、条件速度与 score、精确的边际速度与 score、\cref{eq:conv} 的换算）；\texttt{LinearPath}；MLP 场；CFM/CSM 损失（可选 $\beta_t^2$ 加权与 OT 耦合）；Euler/Heun ODE 采样器与 Euler--Maruyama SDE 采样器（可选 $\sigma_t=\sigma\beta_t$ 与「乘积噪声」以复现 starter bug）。
   \item \texttt{lab2/metrics.py}：RBF 核 MMD$^2$（无偏估计，可能为负）、sliced Wasserstein-2、模态占比 TV。
   \item \texttt{build\_notebook.py}：从只读的 starter 复制出 \texttt{lab\_two\_solution.ipynb}，填入实现、修复 bug、写入问答，并用 nbclient 执行。
-  \item \texttt{run\_experiments.py} 与 \texttt{make\_figures.py}：99 个任务、12 张图与 \texttt{artifacts/summary.json}。
+  \item \texttt{run\_experiments.py} 与 \texttt{make\_figures.py}：183 个任务、14 张图与 \texttt{artifacts/summary.json}。
 \end{itemize}
 
 \subsection{单元测试}
@@ -476,7 +476,7 @@ circles，一轮 reflow & 1.0005 & 0.0079 & 0.222 & 0.223 \\
 
 \begin{enumerate}[leftmargin=*,itemsep=1pt]
   \item \textbf{问题}（15 秒）：边际速度场和 score 不可解，flow/score matching 通过回归条件量来学习它们。我想弄清楚这套目标函数的下界、加权、参数化和耦合各起什么作用。
-  \item \textbf{做法}（30 秒）：在 GMM 上推出精确的边际场作为参照系，16 个测试保证实现正确；99 个实验任务，3 个种子；同时修复了 starter 中一个保持方差的噪声 bug。
+  \item \textbf{做法}（30 秒）：在 GMM 上推出精确的边际场作为参照系，16 个测试保证实现正确；183 个实验任务，3 个种子；同时修复了 starter 中一个保持方差的噪声 bug。
   \item \textbf{三个数字}（45 秒）：损失 $19.64$ 中只有 $0.113$ 是真实误差；$\beta_t^2$ 加权使损失的变异系数从 $1.94$ 降到 $0.047$；minibatch OT 使 1 步 Euler 的 sliced-W2 从 $2.74$ 降到噪声下限 $0.119$。
   \item \textbf{延伸}（30 秒）：CFM 在有限训练集上的最优解 100\% 记忆训练点，网络在 $N=1024$ 时不再记忆。泛化来自网络和训练过程，这也是近期关于扩散模型记忆的研究主题。
 \end{enumerate}
@@ -588,13 +588,35 @@ $\dot\beta_t$ 符号写反（$\beta_t$ 是递减的） & 样本向外发散，�
 \end{tabularx}
 \end{table}
 
+\subsection{深度和训练步数是不是另一种宽度}\label{sec:capacity}
+
+\Cref{fig:nwidth} 把容量定义成宽度。这里把宽度固定在 64，改深度（1、2、4、8 层）和训练步数（500 到 16000），$N\in\{16,64,256,1024\}$，每种 3 个种子。记忆的定义与 \cref{fig:memo} 相同：生成样本落在某个训练点 0.1 邻域内的比例，并减去新鲜数据的基线。
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{\figdir/fig13_depth.pdf}
+\caption{宽度固定为 64。左：越深越容易记住小训练集，但 $N=1024$ 时再深也超不过新鲜数据的基线（虚线）。中：超额记忆对 $N/\text{参数量}$ 大致落在一条下降曲线上，超额为负的点是还没拟合，不是另一种记忆。右：记住 16 个点并不会让 sliced W2 下降，样本离真实棋盘一样远。}
+\label{fig:depth}
+\end{figure}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{\figdir/fig14_steps.pdf}
+\caption{4 层、宽度 64。训练更久会提高记忆比例，而且几乎只发生在 $N$ 较小的时候。$N=16$ 从 500 步的 0.02 升到 16000 步的 0.86；同一组的 sliced W2 一直停在 1.05 附近。}
+\label{fig:steps}
+\end{figure}
+
+\paragraph{深度、步数和宽度同方向，但别把参数量当成万能的横轴。}$N=16$ 时，深度 1、2、4、8 的记忆比例是 0.03、0.19、0.66、0.82，新鲜数据基线是 0.008。$N=64$ 时深度 1 已经和基线重合（0.035），深度 8 升到 0.35。$N=1024$ 时四条都在基线 0.47 以下（0.27 到 0.44）：网络更深只是更接近数据自身的重合率，没有超额记忆。\Cref{fig:depth} 中图把超额记忆画在 $N/\text{参数量}$ 上，超额为正的点大致叠成一条下降曲线，所以「容量越大、同样的 $N$ 越容易记」对深度也成立；超额为负的 $N=1024$ 不能拿来和记忆区比谁的参数效率。右图是面试里要主动说的界限：把 16 个点记住，sliced W2 仍在 1.05 上下，和真实棋盘的距离没有变好。
+
+步数给出同样的分裂。$N=16$ 在 500、2000、8000、16000 步的记忆比例是 0.02、0.18、0.66、0.86，W2 保持在 1.05 附近。$N=256$ 即使训到 16000 步也只有 0.21，基线是 0.14。所以多训不是免费的保真度：小训练集上，多出来的步数买到的是记忆。
+
 \subsection{研究向的开放问题}
 
 \begin{enumerate}[leftmargin=*,itemsep=1pt]
   \item \textbf{按 $t$ 选择 score 来源。}\Cref{fig:gate} 说明门限混合没有显著超过单独的 score 网络，差距在采样噪声以内。剩下的问题是：两个头联合训练、并让损失权重随 $t$ 变化，是否能在数据端同时降低两种误差？
   \item \textbf{最优 $\sigma_t$ 的形状。}在已知误差的场上（精确场加可控扰动），能否推出最优 $\sigma_t$ 与 score 误差的关系，并与 EDM 的 $S_{\text{churn}}$ 经验设置对照\cite{karras2022elucidating}？
   \item \textbf{schedule 与少步数。}1 步结果由 $(\dot\alpha_0,\dot\beta_0/\beta_0)$ 决定。能否把 $k$ 步 Euler 的误差写成 schedule 的泛函并直接优化，与 kinetic-optimal 路径\cite{shaul2023kinetic}比较？
-  \item \textbf{记忆的转折点。}二维中超额记忆是 $N/\text{宽度}$ 的函数，转折点在 $1$ 到 $4$ 之间（\cref{fig:nwidth}）。尚未回答的是：换成参数量、深度或训练步数作为容量度量时是否仍然成立；在图像上（如 Lab 3 的 MNIST DiT）对应的比例是多少。Kadkhodaie 等人\cite{kadkhodaie2024generalization}讨论的是图像上的几何适应，不是这个二维网格。
+  \item \textbf{记忆的转折点。}宽度（\cref{fig:nwidth}）、深度和训练步数（\cref{fig:depth,fig:steps}）都会把小训练集推进记忆区，而且记住训练集并不降低到真实分布的 sliced W2。图像上的对应实验在 Lab 3：1.25M 与 7.3M 的 DiT，复制区分别在 $N=100$ 和 $N=300$--$1000$。还没回答的是：把深度和宽度配成相同参数量，超额记忆是否重合。Kadkhodaie 等人\cite{kadkhodaie2024generalization}讨论的是图像上的几何适应，不是这个二维网格。
 \end{enumerate}
 
 %=====================================================================
@@ -605,7 +627,7 @@ $\dot\beta_t$ 符号写反（$\beta_t$ 是递减的） & 样本向外发散，�
 
 \paragraph{与大规模模型的联系。}本文的现象在大规模模型中都有对应：$\beta_t^2$ 加权与 $\epsilon$-prediction（DDPM）、对 $t$ 的非均匀采样与损失权重（Stable Diffusion 3 的 logit-normal\cite{esser2024scaling}、min-SNR\cite{hang2023efficient}）、为少步数而做的路径拉直（Rectified Flow、InstaFlow\cite{liu2023flow,liu2024instaflow}、OT-CFM\cite{tong2024improving}），以及对训练数据记忆的担忧\cite{carlini2023extracting,somepalli2023diffusion}。
 
-\paragraph{局限。}(1) 所有实验在二维中进行。高维下 OT 的批内近似、MMD 的带宽与记忆的度量都会改变。(2) 网络较小（4 层 MLP）。容量只用宽度度量：\cref{fig:nwidth} 中超额记忆由 $N/\text{宽度}$ 决定，但深度、参数量与训练步数是否给出同样的比例尚未测量。(3) MMD 与 sliced-W2 的统计噪声限制了对 128 步时细微差别的判断；我们在图中标出了噪声下限，没有对落在下限内的差异下结论。
+\paragraph{局限。}(1) 所有实验在二维中进行。高维下 OT 的批内近似、MMD 的带宽与记忆的度量都会改变。(2) 网络仍然小。\cref{sec:capacity} 测了深度和步数，但没有做「参数量相同、深度和宽度互换」的对照，所以不能说参数量是唯一的容量定义。(3) MMD 与 sliced-W2 的统计噪声限制了对 128 步时细微差别的判断；我们在图中标出了噪声下限，没有对落在下限内的差异下结论。
 
 %=====================================================================
 \section{复现}
@@ -614,7 +636,7 @@ $\dot\beta_t$ 符号写反（$\beta_t$ 是递减的） & 样本向外发散，�
 cd solutions/iap2026/lab2-flow-score
 python -m pytest -q tests          # 16 passed, ~9 s
 python build_notebook.py           # build + execute lab_two_solution.ipynb
-python run_experiments.py --workers 7   # 99 jobs; reflow, width, blend, nwidth are the interview follow-ups
+python run_experiments.py --workers 48  # 99 + depth/nsteps; --only depth,nsteps runs just those 84
 python run_experiments.py --workers 8 --only nwidth   # the 36-job N x width grid alone (~6.5 min)
 python make_figures.py             # 8 figures + artifacts/summary.json
 cd ../../../reports/lab2 && latexmk -xelatex lab2_report.tex

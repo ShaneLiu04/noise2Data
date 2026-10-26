@@ -565,9 +565,138 @@ def fig_forward_marginals():
     return {"forward_marginals": {"t_half_entropy": ts[i_half], "band": [lo, hi], "steps_in_band": {"uniform": n_uni, "geometric": n_geo}}}
 
 
+def fig_score_err():
+    """Shrinking the exact score: where the SDE stops beating the ODE."""
+    rows = load("score_err")
+    if not rows:
+        return {}
+    plt = _plt()
+    fig, axes = plt.subplots(1, 2, figsize=(9.6, 3.5))
+    out = {}
+    for method, color, label in (("sde", "C0", "reverse SDE"), ("ode_euler", "C1", "PF-ODE Euler"),
+                                 ("ode_heun", "C3", "PF-ODE Heun")):
+        part = [r for r in rows if r["method"] == method]
+        eps = sorted({r["eps"] for r in part})
+        mmd = [ms(r["mmd"] for r in part if r["eps"] == e) for e in eps]
+        sw = [ms(r["sw2"] for r in part if r["eps"] == e) for e in eps]
+        axes[0].errorbar(eps, [a for a, _ in mmd], yerr=[b for _, b in mmd], fmt="o-", ms=4, capsize=2, color=color, label=label)
+        axes[1].errorbar(eps, [a for a, _ in sw], yerr=[b for _, b in sw], fmt="o-", ms=4, capsize=2, color=color, label=label)
+        out[method] = {str(e): {"mmd": mmd[i][0], "sw2": sw[i][0]} for i, e in enumerate(eps)}
+    axes[0].set(xlabel="score shrinkage eps,  s hat = (1-eps) s", ylabel="MMD squared", title="(a) matched NFE = 32")
+    axes[1].set(xlabel="score shrinkage eps", ylabel="sliced W2", title="(b) same runs")
+    for ax in axes:
+        ax.legend(fontsize=7)
+    fig.tight_layout()
+    save(fig, "fig15_score_error")
+    return {"score_err": out}
+
+
+def fig_entropy_grid():
+    rows = load("entropy_grid")
+    if not rows:
+        return {}
+    plt = _plt()
+    fig, axes = plt.subplots(1, 2, figsize=(9.6, 3.5))
+    out = {}
+    for ax, method, title in ((axes[0], "ode_heun", "(a) PF-ODE Heun"), (axes[1], "sde", "(b) reverse SDE")):
+        part = [r for r in rows if r["method"] == method]
+        steps = sorted({r["n_steps"] for r in part})
+        width = 0.25
+        for j, kind in enumerate(("uniform", "geometric", "entropy")):
+            ys = [ms(r["mmd"] for r in part if r["n_steps"] == n and r["grid"] == kind) for n in steps]
+            ax.bar([i + (j - 1) * width for i in range(len(steps))], [a for a, _ in ys], width, label=kind)
+            out.setdefault(method, {})[kind] = {str(n): ys[i][0] for i, n in enumerate(steps)}
+        ax.set_xticks(range(len(steps)))
+        ax.set_xticklabels([str(n) for n in steps])
+        ax.set(xlabel="steps", ylabel="MMD squared", title=title)
+        ax.legend(fontsize=7)
+    fig.tight_layout()
+    save(fig, "fig16_entropy_grid")
+    return {"entropy_grid": out}
+
+
+def fig_mala_dim():
+    rows = load("mala_dim")
+    if not rows:
+        return {}
+    plt = _plt()
+    fig, axes = plt.subplots(1, 2, figsize=(9.6, 3.5))
+    out = {}
+    for i, d in enumerate(sorted({r["d"] for r in rows})):
+        part = [r for r in rows if r["d"] == d]
+        cs = sorted({r["c"] for r in part})
+        acc = [ms(r["accept"] for r in part if r["c"] == c) for c in cs]
+        ula = []
+        for c in cs:
+            vals = [r["ula_var"] for r in part if r["c"] == c and r["ula_var"] is not None]
+            ula.append(ms(vals) if vals else (float("nan"), 0.0))
+        axes[0].plot(cs, [a for a, _ in acc], "o-", ms=3, color=f"C{i}", label=f"d={d}")
+        ok = [(c, u) for c, u in zip(cs, ula) if u[0] == u[0]]
+        if ok:
+            axes[1].plot([c for c, _ in ok], [u[0] for _, u in ok], "o-", ms=3, color=f"C{i}", label=f"d={d}")
+        out[str(d)] = {str(c): {"accept": acc[j][0], "ula_var": ula[j][0]} for j, c in enumerate(cs)}
+    axes[0].axhline(0.574, color="k", ls=":", lw=0.8, label="0.574")
+    axes[0].set(xscale="log", xlabel="step-size constant c (h = c d^{-1/3})", ylabel="MALA acceptance",
+                title="(a) acceptance across dimension")
+    axes[1].axhline(1.0, color="k", ls=":", lw=0.8)
+    axes[1].set(xscale="log", xlabel="c", ylabel="ULA sample variance (target 1)", title="(b) unadjusted Langevin")
+    for ax in axes:
+        ax.legend(fontsize=6.5)
+    fig.tight_layout()
+    save(fig, "fig17_mala_dim")
+    return {"mala_dim": out}
+
+
+def fig_anneal_dim():
+    rows = load("anneal_dim")
+    if not rows:
+        return {}
+    plt = _plt()
+    fig, ax = plt.subplots(figsize=(5.4, 3.5))
+    out = {}
+    for i, d in enumerate(sorted({r["d"] for r in rows})):
+        part = [r for r in rows if r["d"] == d]
+        levels = sorted({r["levels"] for r in part})
+        ys = [ms(r["occ_tv"] for r in part if r["levels"] == L) for L in levels]
+        ratios = [next(r["ratio"] for r in part if r["levels"] == L) for L in levels]
+        ax.errorbar(levels, [a for a, _ in ys], yerr=[b for _, b in ys], fmt="o-", ms=4, capsize=2, color=f"C{i}", label=f"d={d}")
+        out[str(d)] = {str(L): {"tv": ys[j][0], "ratio": ratios[j]} for j, L in enumerate(levels)}
+    ax.set(xlabel="noise levels (budget fixed at 2000 steps)", ylabel="mode-weight TV",
+           title="annealed Langevin as dimension grows")
+    ax.legend(fontsize=7)
+    fig.tight_layout()
+    save(fig, "fig18_anneal_dim")
+    return {"anneal_dim": out}
+
+
+def fig_noise_track():
+    """Isotropic Gaussian factors by coordinate, so ||x||^2/d cannot see dimension. Budget and ladder can."""
+    rows = [r for r in load("noise_track") if r.get("budget") in (40, 120)]
+    if not rows:
+        return {}
+    plt = _plt()
+    fig, axes = plt.subplots(1, 2, figsize=(9.4, 3.5))
+    out = {}
+    for ax, budget in zip(axes, (40, 120)):
+        part = [r for r in rows if r["budget"] == budget]
+        for i, d in enumerate(sorted({r["d"] for r in part})):
+            sub = [r for r in part if r["d"] == d]
+            levels = sorted({r["levels"] for r in sub})
+            ys = [ms(r["radius"] for r in sub if r["levels"] == L) for L in levels]
+            ax.plot(levels, [a for a, _ in ys], "o-", ms=4, color=f"C{i}", label=f"d={d}")
+            out.setdefault(str(budget), {})[str(d)] = {str(L): ys[j][0] for j, L in enumerate(levels)}
+        ax.axhline(1.0, color="k", ls=":", lw=0.8)
+        ax.set(xlabel="noise levels", ylabel="mean ||x||^2 / d", title=f"budget {budget} steps")
+        ax.legend(fontsize=7)
+    fig.tight_layout()
+    save(fig, "fig19_noise_track")
+    return {"noise_track": out}
+
+
 FIGS = [fig_brownian, fig_ou, fig_orders, fig_stability, fig_langevin_snapshots,
         fig_langevin_convergence, fig_stepsize, fig_metastability, fig_score_cost, fig_noise_bug,
-        fig_mala, fig_annealed, fig_reverse_diffusion, fig_forward_marginals]
+        fig_mala, fig_annealed, fig_reverse_diffusion, fig_forward_marginals,
+        fig_score_err, fig_entropy_grid, fig_mala_dim, fig_anneal_dim, fig_noise_track]
 
 
 def _run(i):

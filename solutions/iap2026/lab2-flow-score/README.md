@@ -8,9 +8,9 @@
 | [`lab2/metrics.py`](lab2/metrics.py) | RBF-MMD²（无偏，可为负）、sliced W2、模式占比 TV |
 | [`tests/test_lab2.py`](tests/test_lab2.py) | 16 个测试：schedule 导数、条件 score 与 autograd 一致、精确边际场生成数据、CFM 下界、`σ=0` 时 SDE 等于 ODE、乘积噪声峰度为 9 等 |
 | [`lab_two_solution.ipynb`](lab_two_solution.ipynb) | 由 `build_notebook.py` 从 starter 生成并执行：填空代码、starter bug 修复、中文问答、与精确 score 的数值对照；无报错，内嵌 11 张图 |
-| `run_experiments.py` / `make_figures.py` | 99 个实验任务（前 39 个约 18 分钟，后 24 个约 4 分钟，N×宽度网格 36 个约 6.5 分钟）与 12 张图 |
+| `run_experiments.py` / `make_figures.py` | 183 个实验任务（原先 99 个，另有深度 48 个、训练步数 36 个）与 14 张图 |
 | [`artifacts/summary.json`](artifacts/summary.json) | 所有图背后的汇总数字，原始 JSON 在 `artifacts/raw/` |
-| [报告 PDF](../../../reports/lab2/lab2_report.pdf) | 27 页中文 LaTeX 报告：逐图讲解，另有一章面试材料（推导速记、问答、追问链、白板代码、静默 bug） |
+| [报告 PDF](../../../reports/lab2/lab2_report.pdf) | 28 页中文 LaTeX 报告：逐图讲解，另有一章面试材料（推导速记、问答、追问链、白板代码、静默 bug） |
 
 ## 复现
 
@@ -18,7 +18,8 @@
 python -m pytest -q solutions/iap2026/lab2-flow-score/tests   # 16 passed, ~9 s
 cd solutions/iap2026/lab2-flow-score
 python build_notebook.py                  # 生成并执行 notebook
-python run_experiments.py --workers 7     # 全部 99 个任务 -> artifacts/raw/<family>/（--only coupling 只跑一组）
+python run_experiments.py --workers 48    # 183 个任务（99 + 深度 48 + 步数 36）-> artifacts/raw/<family>/
+python run_experiments.py --only depth,nsteps --workers 48   # 只跑深度和步数这 84 个
 python make_figures.py                    # PNG -> artifacts/figures/，PDF -> reports/lab2/figures/
 ```
 
@@ -144,4 +145,18 @@ N ∈ {16, 64, 256, 1024} × 宽度 ∈ {16, 64, 256}，3 个种子，8000 步�
 
 ```bash
 python run_experiments.py --workers 8 --only nwidth
+```
+
+### 12. 深度和训练步数
+
+![depth](artifacts/figures/fig13_depth.png)
+
+宽度固定 64。`N=16` 时深度 1/2/4/8 的记忆比例是 0.03/0.19/0.66/0.82（基线 0.008）。`N=1024` 时四条都在基线 0.47 以下。超额记忆为正的点，按 `N/参数量` 大致落在一条下降曲线上。记住 16 个点并不降低 sliced W2，它一直在 1.05 上下。
+
+![steps](artifacts/figures/fig14_steps.png)
+
+4 层、宽 64。`N=16` 从 500 步的 0.02 升到 16000 步的 0.86，W2 仍约 1.05。`N=256` 训到 16000 步也只有 0.21（基线 0.14）。多出来的步数在小训练集上买到的是记忆。
+
+```bash
+python run_experiments.py --only depth,nsteps --workers 48
 ```

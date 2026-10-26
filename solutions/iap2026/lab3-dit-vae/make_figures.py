@@ -587,8 +587,118 @@ def fig11_ldm():
     save(fig, "fig11_ldm")
 
 
+def _mem_rows():
+    rows = []
+    for p in sorted(RAW.glob("mem-*.json")):
+        r = json.loads(p.read_text())
+        cfg = r["cfg"]
+        if "memorisation" not in r:
+            continue
+        w1 = next(q for q in r["w_sweep"] if q["w"] == 1.0 and q.get("steps", 50) == 50)
+        rows.append({
+            "name": r["name"], "n": cfg["n_train"], "layers": cfg["layers"], "dim": cfg["dim"],
+            "steps": cfg["steps"], "seed": cfg["seed"], "params": r["n_params"],
+            "copy": r["memorisation"]["copy_frac"], "copy_test": r["memorisation"]["copy_frac_test"],
+            "nn": r["memorisation"]["nn_ratio_sub"], "fd": w1["fd"], "acc": w1["acc"], "div": w1["div"],
+        })
+    return rows
+
+
+def fig14_memorisation():
+    """Small training subsets: copy fraction against held-out nearest-neighbour distance."""
+    plt = _plt()
+    rows = [r for r in _mem_rows() if r["steps"] == 10000]
+    if not rows:
+        return
+    fig, axes = plt.subplots(1, 3, figsize=(12.2, 3.5))
+    specs = []
+    for layers, dim, label, color in ((4, 128, "L4 d128 (1.25M)", "C0"), (6, 256, "L6 d256 (7.3M)", "C1")):
+        group = [r for r in rows if r["layers"] == layers and r["dim"] == dim]
+        if not group:
+            continue
+        specs.append((group, label, color))
+    for group, label, color in specs:
+        Ns = sorted({r["n"] for r in group})
+        ys, yerr, nn, nne, fd, fde = [], [], [], [], [], []
+        for n in Ns:
+            part = [r for r in group if r["n"] == n]
+            ys.append(ms(r["copy"] for r in part))
+            nn.append(ms(r["nn"] for r in part))
+            fd.append(ms(r["fd"] for r in part))
+        axes[0].errorbar(Ns, [a for a, _ in ys], yerr=[b for _, b in ys], fmt="o-", ms=4, capsize=2, color=color, label=label)
+        axes[1].errorbar(Ns, [a for a, _ in nn], yerr=[b for _, b in nn], fmt="o-", ms=4, capsize=2, color=color, label=label)
+        axes[2].errorbar(Ns, [a for a, _ in fd], yerr=[b for _, b in fd], fmt="o-", ms=4, capsize=2, color=color, label=label)
+    base = ms(r["copy_test"] for r in rows)
+    axes[0].axhline(base[0], color="k", ls=":", lw=0.8, label=f"test images ({base[0]:.2f})")
+    axes[0].set(xscale="log", xlabel="training-set size N", ylabel="fraction closer than 0.5 x test NN",
+                title="(a) copies of the training subset")
+    axes[1].axhline(1.0, color="k", ls=":", lw=0.8)
+    axes[1].set(xscale="log", xlabel="training-set size N", ylabel="median NN distance / test NN distance",
+                title="(b) 1 = same as held-out images")
+    axes[2].set(xscale="log", yscale="log", xlabel="training-set size N", ylabel="FD at w=1 (50 steps)",
+                title="(c) distribution distance")
+    for ax in axes:
+        ax.legend(fontsize=6.5)
+    fig.tight_layout()
+    save(fig, "fig14_memorisation")
+
+
+def fig15_ema():
+    """EMA decay on the 6-layer DiT. Decay 0.999 is the existing conditioning run, not a new training."""
+    plt = _plt()
+    rows = []
+    for name, decay in (("ema-0", 0.0), ("ema-0.9", 0.9), ("ema-0.99", 0.99),
+                        ("cond-adaln_zero-s0", 0.999), ("ema-0.9999", 0.9999)):
+        r = R(name)
+        if r is None or "w_sweep" not in r:
+            continue
+        w1 = next(q for q in r["w_sweep"] if q["w"] == 1.0 and q.get("steps", 50) == 50)
+        w3 = next(q for q in r["w_sweep"] if q["w"] == 3.0 and q.get("steps", 50) == 50)
+        rows.append((decay, w1, w3))
+    if len(rows) < 2:
+        return
+    fig, ax = plt.subplots(figsize=(5.8, 3.5))
+    xs = list(range(len(rows)))
+    ax.plot(xs, [w["fd"] for _, w, _ in rows], "o-", label="w=1")
+    ax.plot(xs, [w["fd"] for _, _, w in rows], "s--", label="w=3")
+    ax.set_yscale("log")
+    ax.set_xticks(xs)
+    ax.set_xticklabels(["none" if d == 0 else f"{d:g}" for d, _, _ in rows])
+    ax.set_xlabel("EMA decay")
+    ax.set_ylabel("FD")
+    ax.set_title("same 6-layer DiT, 10k steps")
+    ax.legend(fontsize=7)
+    fig.tight_layout()
+    save(fig, "fig15_ema")
+
+
+def fig16_mem_steps():
+    """Copying on the small DiT appears only after the samples stop being noise."""
+    plt = _plt()
+    rows = [r for r in _mem_rows() if r["layers"] == 4 and r["dim"] == 128 and r["seed"] == 0]
+    if len({r["steps"] for r in rows}) < 3:
+        return
+    fig, axes = plt.subplots(1, 2, figsize=(8.6, 3.4))
+    for n, color in ((100, "C0"), (1000, "C1")):
+        part = sorted((r for r in rows if r["n"] == n), key=lambda r: r["steps"])
+        if len(part) < 2:
+            continue
+        xs = [r["steps"] for r in part]
+        axes[0].plot(xs, [r["copy"] for r in part], "o-", color=color, ms=4, label=f"N={n}")
+        axes[1].plot(xs, [r["fd"] for r in part], "o-", color=color, ms=4, label=f"N={n}")
+    axes[0].set(xscale="log", xlabel="training steps", ylabel="copy fraction",
+                title="(a) copies, L4 d128, seed 0")
+    axes[1].set(xscale="log", yscale="log", xlabel="training steps", ylabel="FD at w=1",
+                title="(b) FD falls only after several thousand steps")
+    for ax in axes:
+        ax.legend(fontsize=7)
+    fig.tight_layout()
+    save(fig, "fig16_mem_steps")
+
+
 FIGS = [fig01_gmm, fig02_training, fig03_grids, fig04_wsweep, fig05_steps, fig06_trajectory, fig07_conditioning,
-        fig08_scaling, fig09_eta, fig10_vae, fig11_ldm, fig12_interval, fig13_universal]
+        fig08_scaling, fig09_eta, fig10_vae, fig11_ldm, fig12_interval, fig13_universal,
+        fig14_memorisation, fig15_ema, fig16_mem_steps]
 
 
 def _run(i):

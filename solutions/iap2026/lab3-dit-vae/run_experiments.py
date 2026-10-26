@@ -50,6 +50,17 @@ def jobs() -> dict[str, dict]:
         J[f"mem-n{n}-L6d256"] = dict(kind="dit", family="mem", **{**BASE_DIT, "n_train": n})
         J[f"mem-n{n}-L4d128"] = dict(kind="dit", family="mem", **{**BASE_DIT, "n_train": n, "layers": 4, "dim": 128,
                                                                    "heads": 4})
+        # One extra seed, so the copy-fraction curve has a range rather than a single draw.
+        J[f"mem-n{n}-L6d256-s1"] = dict(kind="dit", family="mem", **{**BASE_DIT, "n_train": n, "seed": 1})
+        J[f"mem-n{n}-L4d128-s1"] = dict(kind="dit", family="mem", **{**BASE_DIT, "n_train": n, "seed": 1,
+                                                                     "layers": 4, "dim": 128, "heads": 4})
+    for n in (100, 1000):
+        for steps in (1000, 2500, 5000, 7500):
+            J[f"mem-n{n}-L4d128-t{steps}"] = dict(kind="dit", family="mem", **{**BASE_DIT, "n_train": n, "steps": steps,
+                                                                               "layers": 4, "dim": 128, "heads": 4})
+    # EMA decay on the same 6-layer recipe as the conditioning ablation. 0.999 is that ablation, not retrained.
+    for ema in (0.0, 0.9, 0.99, 0.9999):
+        J[f"ema-{ema:g}"] = dict(kind="dit", family="ema", **{**BASE_DIT, "ema_decay": ema})
     # VAE: starter recipe (cell 73) is hidden [16,32,64,128], beta 10, bs 64, 5000 steps, lr 1e-3.
     for beta in (0.1, 1.0, 10.0, 100.0):
         J[f"vae-b{beta:g}"] = dict(kind="vae", family="vae", beta=beta, latent=None, bs=64, steps=5000, lr=1e-3,
@@ -186,9 +197,12 @@ def run_dit(name, cfg):
         hist, train_sec = state.get("hist", {}), state.get("train_sec")
     else:
         t0 = time.perf_counter()
-        hist = train(net, loss_fn, cfg["steps"], lr=cfg["lr"], warmup=cfg["warmup"], callback=cb)
+        ema_decay = cfg.get("ema_decay", 0.999)
+        hist = train(net, loss_fn, cfg["steps"], lr=cfg["lr"], warmup=cfg["warmup"],
+                     ema_decay=ema_decay if ema_decay else None, callback=cb)
         train_sec = time.perf_counter() - t0
-        E = hist.pop("ema").model
+        ema_obj = hist.pop("ema")
+        E = net if ema_obj is None else ema_obj.model
         CKPT.mkdir(exist_ok=True)
         torch.save({"cfg": cfg, "model": net.state_dict(), "ema": E.state_dict(), "hist": hist,
                     "train_sec": train_sec}, ck)

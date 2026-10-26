@@ -1,0 +1,1 @@
+{"method": "sde", "n_steps": 8, "grid": "uniform", "mmd": 0.34058576822280884, "sw2": 1.501793622970581, "occ_tv": 0.17500001192092896, "n_knots": 9, "job": {"family": "entropy_grid", "method": "sde", "grid": "uniform", "n_steps": 8, "seed": 0, "name": "ent_sde_uniform_N8_seed0"}, "wall_seconds": 25.842289816995617}

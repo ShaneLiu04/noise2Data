@@ -25,7 +25,7 @@
 
 ## Lab 1：ODE / SDE 与 Langevin
 
-[Lab 1 实现](solutions/iap2026/lab1-odes-sdes/README.md)包括 16 个测试、一份已执行的 notebook、309 个实验任务和 14 张图，另有一份 [24 页报告](reports/lab1/lab1_report.pdf)。报告最后一章是面试材料：推导速记、20 道问答、追问链、白板代码和静默 bug 清单。
+[Lab 1 实现](solutions/iap2026/lab1-odes-sdes/README.md)包括 16 个测试、一份已执行的 notebook、606 个实验任务（309 个主体实验和 297 个后续任务）和 19 张图，另有一份 [26 页报告](reports/lab1/lab1_report.pdf)。报告最后一章是面试材料：推导速记、20 道问答、追问链、白板代码和静默 bug 清单。后续实验回答了四个原先开放的问题：score 缩水 10% 之后 SDE 胜过 Heun，按后验熵放步只在步数不够时有用，MALA 接受率在 `d^{-1/3}` 缩放下从 d=32 开始重合，各向同性高斯上看不到噪声级的维度效应。
 
 ![orders](solutions/iap2026/lab1-odes-sdes/artifacts/figures/fig03_orders.png)
 
@@ -45,7 +45,7 @@
 
 ## Lab 2：Flow Matching 与 Score Matching
 
-[Lab 2 实现](solutions/iap2026/lab2-flow-score/README.md)包括 16 个测试、一份已执行的 notebook（修复了 starter 中一个不报错的噪声 bug）、99 个实验任务和 12 张图，另有一份 [27 页报告](reports/lab2/lab2_report.pdf)。参照系是 GMM 下精确的边际速度与 score，所以能把损失拆成「下界 + 真实误差」，把网络误差和采样器误差分开。
+[Lab 2 实现](solutions/iap2026/lab2-flow-score/README.md)包括 16 个测试、一份已执行的 notebook（修复了 starter 中一个不报错的噪声 bug）、183 个实验任务和 14 张图，另有一份 [28 页报告](reports/lab2/lab2_report.pdf)。参照系是 GMM 下精确的边际速度与 score，所以能把损失拆成「下界 + 真实误差」，把网络误差和采样器误差分开。深度和训练步数与宽度同方向：小训练集上加深度或加步数会提高记忆，但不降低到真实棋盘的 sliced W2。
 
 ![loss](solutions/iap2026/lab2-flow-score/artifacts/figures/fig02_loss_decomposition.png)
 
@@ -69,7 +69,7 @@
 
 ## Lab 3：CFG、DiT、VAE 与潜空间 Flow Matching
 
-[Lab 3 实现](solutions/iap2026/lab3-dit-vae/README.md)包括 17 个测试、在 CPU 上以缩减步数跑通全部单元的 notebook、GMM 上的闭式 CFG 实验和 36 个 GPU 训练任务（22 个像素 DiT、6 个 VAE、8 个潜空间 DiT，一张 RTX 6000D），13 张图，另有一份 [32 页报告](reports/lab3/lab3_report.pdf)。图像指标用一个测试准确率 99.48% 的 MNIST 分类器：类别准确率、分类器特征上的 FD、类内多样性、最近训练样本距离比。
+[Lab 3 实现](solutions/iap2026/lab3-dit-vae/README.md)包括 17 个测试、在 CPU 上以缩减步数跑通全部单元的 notebook、GMM 上的闭式 CFG 实验、36 个主体 GPU 训练任务（22 个像素 DiT、6 个 VAE、8 个潜空间 DiT），以及 28 个后续任务：小训练集记忆（两种容量、四个 N、两个种子）、小模型五档步数、EMA 衰减。16 张图，另有一份 [Lab 3 报告](reports/lab3/lab3_report.pdf)。图像指标用一个测试准确率 99.48% 的 MNIST 分类器：类别准确率、分类器特征上的 FD、类内多样性、最近训练样本距离比。1.25M 参数的模型在 N=300 时离开复制区，7.3M 的模型要到 N=3000，两个种子一致。`N=100` 上复制比例从 5000 步的 0.13 升到 10000 步的 0.76，和 FD 下降是同一段训练。EMA 衰减 0.9999 在 1 万步上 FD 为 2303：半衰期约 6931 步，初始化还占 0.37。
 
 ![gmm](solutions/iap2026/lab3-dit-vae/artifacts/figures/fig01_gmm_cfg.png)
 
@@ -79,7 +79,7 @@
 | 以类内尺度为单位，CFG 的作用与分量方差无关 | `s` 从 0.05 到 1.2，`w=3` 的收缩比都在 0.70–0.71；推导见报告附录 |
 | guidance 的代价来自高噪声区间 | MNIST `w=3`：只在 `t<0.2` 用 guidance 时 FD 81.4（全程 86.2）；只在 `[0.2,0.5)` 用时 FD 7.97、准确率 0.992 |
 | MNIST 上 `w=1` 的 FD 最低，`w>1` 的 FD 几乎全部来自多样性收缩 | 主模型 FD 4.93（真实数据下限 3.44），`w=3` 时 86，多样性 1.02 → 0.78 |
-| EMA 是免费的大幅提升 | `w=1`：FD 18.5 → 4.93 |
+| EMA 有用，但衰减必须短于训练长度 | 主模型 `w=1`：FD 18.5 → 4.93。6 层、1 万步：不用 EMA 25.7，0.999 为 9.97，0.9999 为 2303 |
 | 同 NFE 下 Heun 更好，1 步时失败 | NFE 64：82.7 对 89.2；Heun 1 步 FD 1210 |
 | 调制优于加性，零初始化在 6 层时测不出差别；没有位置编码就不能生成 | FD 10.3 / 10.2 / 18.9；无位置编码 1709 |
 | FD 随 GFLOPs 单调下降，参数量不是合适的规模变量 | 0.058 → 2.82 GFLOPs，FD 277 → 5.40；参数相同的三种 patch size FD 差 3 倍 |
@@ -96,9 +96,9 @@
 
 | 报告 | 内容 |
 | --- | --- |
-| [Lab 1 报告](reports/lab1/lab1_report.pdf) | 中文，ctexart，24 页：实现、作业问答、14 张图逐图讲解、面试材料一章、附录推导 |
-| [Lab 2 报告](reports/lab2/lab2_report.pdf) | 中文，ctexart，27 页：实现、作业问答与 starter bug、12 张图逐图讲解、面试材料一章（问答、追问链、白板代码、静默 bug）、附录推导 |
-| [Lab 3 报告](reports/lab3/lab3_report.pdf) | 中文，ctexart，32 页：实现与 15 个编程题、GMM 上 CFG 的闭式分析、像素 DiT / VAE / 潜空间 DiT 的系统实验、13 张图逐图讲解、面试材料一章、附录推导 |
+| [Lab 1 报告](reports/lab1/lab1_report.pdf) | 中文，ctexart，26 页：实现、作业问答、19 张图逐图讲解、面试材料一章、附录推导 |
+| [Lab 2 报告](reports/lab2/lab2_report.pdf) | 中文，ctexart，28 页：实现、作业问答与 starter bug、14 张图逐图讲解、面试材料一章（问答、追问链、白板代码、静默 bug）、附录推导 |
+| [Lab 3 报告](reports/lab3/lab3_report.pdf) | 中文，ctexart，36 页：实现与 15 个编程题、GMM 上 CFG 的闭式分析、像素 DiT / VAE / 潜空间 DiT、小训练集记忆、步数与 EMA、面试材料一章、附录推导 |
 | [面试向知识综述](reports/survey/survey.pdf) | IEEE Transactions 双栏，9 页，77 篇引用：从 SDE、flow matching、score、CFG、潜空间、快速采样、离散生成、评测到工程排错，附高频问答和静默 bug 表 |
 
 源文件和编译方法见 [`reports/`](reports/README.md)。

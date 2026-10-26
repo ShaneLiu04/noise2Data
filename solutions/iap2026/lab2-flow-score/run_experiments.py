@@ -325,6 +325,7 @@ def run_width(job):
     data = core.Checkerboard()
     g = torch.Generator().manual_seed(job["seed"])
     N, w = job.get("n_train", 64), job["width"]
+    depth = job.get("depth", 4)
     train_pts = data.sample(N, generator=torch.Generator().manual_seed(77 + job["seed"]))
     path = core.GaussianPath(core.FiniteSet(train_pts), core.LinearSchedule())
     ref = data.sample(3000, generator=torch.Generator().manual_seed(4242))
@@ -333,12 +334,14 @@ def run_width(job):
     def memo_frac(xs):
         return (torch.cdist(xs, train_pts).min(1).values < delta).float().mean().item()
 
-    model = core.MLPField(2, (w, w, w, w))
+    model = core.MLPField(2, (w,) * depth)
+    n_params = sum(p.numel() for p in model.parameters())
     losses = core.train(model, lambda: core.cfm_loss(model, path, 1000, g), job["steps"])
     with torch.no_grad():
         xs = core.sample_ode(model, torch.randn(3000, 2, generator=g), 128)
         fresh = data.sample(3000, generator=g)
-    out = {"width": w, "n_train": N, "final_loss": sum(losses[-200:]) / 200,
+    out = {"width": w, "depth": depth, "n_params": n_params, "n_train": N,
+           "final_loss": sum(losses[-200:]) / 200,
            "net": {"memo": memo_frac(xs), "sw2": metrics.sliced_w2(xs, ref),
                    "precision": data.inside(xs).float().mean().item()},
            "baseline_memo": memo_frac(fresh)}
@@ -394,7 +397,8 @@ def run_blend(job):
 
 
 RUNNERS = {"fm_sm": run_fm_sm, "paths": run_paths, "coupling": run_coupling, "memo": run_memo,
-           "reflow": run_reflow, "width": run_width, "blend": run_blend, "nwidth": run_width}
+           "reflow": run_reflow, "width": run_width, "blend": run_blend, "nwidth": run_width,
+           "depth": run_width, "nsteps": run_width}
 
 
 def jobs():
@@ -419,7 +423,17 @@ def jobs():
         for w in (16, 64, 256):
             out += [{"family": "nwidth", "n_train": n, "width": w, "seed": s, "steps": 8000,
                      "name": f"nwidth_N{n}_w{w}_seed{s}"} for s in SEEDS]
-    weight = {"fm_sm": 5, "coupling": 4, "memo": 3, "paths": 2, "reflow": 6, "blend": 7, "width": 8, "nwidth": 9}
+    # Depth and step count as alternative capacity measures (width fixed at 64, 4 layers for the step sweep).
+    for n in (16, 64, 256, 1024):
+        for depth in (1, 2, 4, 8):
+            out += [{"family": "depth", "n_train": n, "width": 64, "depth": depth, "seed": s, "steps": 8000,
+                     "name": f"depth_N{n}_d{depth}_seed{s}"} for s in SEEDS]
+    for n in (16, 64, 256):
+        for steps in (500, 2000, 8000, 16000):
+            out += [{"family": "nsteps", "n_train": n, "width": 64, "depth": 4, "seed": s, "steps": steps,
+                     "name": f"nsteps_N{n}_s{steps}_seed{s}"} for s in SEEDS]
+    weight = {"fm_sm": 5, "coupling": 4, "memo": 3, "paths": 2, "reflow": 6, "blend": 7, "width": 8, "nwidth": 9,
+              "depth": 9, "nsteps": 8}
     return sorted(out, key=lambda j: (-weight[j["family"]], -j.get("width", 0)))
 
 

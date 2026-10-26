@@ -8,9 +8,9 @@
 | [`lab1/metrics.py`](lab1/metrics.py) | RBF-MMD²、模式占比 TV、sliced W2 |
 | [`tests/test_lab1.py`](tests/test_lab1.py) | 16 个测试：闭式矩、收敛阶、score 解析式与 autograd 一致、σ=0 时 EM 退化为 Euler、MALA 无偏、反向 diffusion 恢复数据 |
 | [`lab_one_solution.ipynb`](lab_one_solution.ipynb) | 由 `build_notebook.py` 从 starter 生成并执行，填空代码与中文问答都在里面 |
-| `run_experiments.py` / `make_figures.py` | 309 个实验任务（8 进程，约 6.5 分钟）与 14 张图 |
+| `run_experiments.py` / `run_followups.py` / `make_figures.py` | 309 个实验任务，另有 297 个后续任务（score 误差、熵网格、MALA 维度、噪声级），共 19 张图 |
 | [`artifacts/summary.json`](artifacts/summary.json) | 所有图背后的汇总数字，原始 JSON 在 `artifacts/raw/` |
-| [报告 PDF](../../../reports/lab1/lab1_report.pdf) | 24 页中文 LaTeX 报告：逐图讲解，另有一章面试材料（推导速记、20 道问答、追问链、白板代码、静默 bug） |
+| [报告 PDF](../../../reports/lab1/lab1_report.pdf) | 26 页中文 LaTeX 报告：逐图讲解，另有一章面试材料（推导速记、20 道问答、追问链、白板代码、静默 bug） |
 
 ## 复现
 
@@ -112,3 +112,23 @@ OU 方差 `e^{-2θt}Var[x0] + D(1-e^{-2θt})`，`D=σ²/(2θ)`。`D=0.25` 和 `D
 **时间网格。** 几何网格（在 `t→0` 处加密）在 Euler-ODE 上反而处处更差：32 步时 MMD² 0.136，均匀网格 0.083。(e) 给出了原因：样本落到哪个模态，是在后验熵变化最快的 `t∈[0.25, 2.4]` 区间内决定的。16 步的均匀网格在这个区间里有 6 步，几何网格只有 4 步。
 
 这里的 score 是精确的。真实网络的 score 有误差，SDE 的纠错作用会更明显，所以「ODE 更好」不能直接外推到训练好的模型上。
+
+### 后续：把开放问题跑完
+
+`python run_followups.py --workers 64`，297 个任务，3 个种子。
+
+![score error](artifacts/figures/fig15_score_error.png)
+
+**score 缩水之后，SDE 和 Heun 互换。** NFE 固定 32。`ε=0` 时 MMD² 是 Heun 0.0032、SDE 0.031、Euler 0.083。`ε=0.1`（score 乘上 0.9）之后反过来：SDE 0.036，Euler 0.102，Heun 0.115。`ε=0.8` 时三者都在 0.89 附近。
+
+![entropy grid](artifacts/figures/fig16_entropy_grid.png)
+
+**按后验熵放步，只在步数不够时有用。** Heun 8 步：entropy 0.050，均匀 0.100，几何 0.276。Heun 16 步时均匀网格已经到 0.0032，entropy 不再更好。SDE 在 8 到 32 步都是 entropy 最低。
+
+![mala dim](artifacts/figures/fig17_mala_dim.png)
+
+**MALA 接受率在 `h = c d^{-1/3}` 下从 d=32 开始重合。** `c=2` 时 d=32/128/512 的接受率是 0.723/0.723/0.717，`c=4` 时是 0.325/0.320/0.314。0.574 落在这两档之间，没有打在网格点上。右图 `d=8, c=16` 的方差爆炸是因为 `h=8` 越过了稳定域。
+
+![noise track](artifacts/figures/fig19_noise_track.png)
+
+**各向同性高斯上看不到维度效应。** 40 步时 3 级梯子把半径留在 2.4，12 级留在 2.0；120 步时都回到 1.09。`d=2,64,256` 重合，因为这个目标按坐标分解。信号只在第一维的二峰混合同样不随 d 变差（`fig18_anneal_dim`，TV 0.006–0.012）。

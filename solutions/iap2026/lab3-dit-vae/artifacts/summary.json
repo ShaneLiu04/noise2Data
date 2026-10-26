@@ -438,6 +438,258 @@
    "nn_ratio": 1.9216
   }
  },
+ "ema-0.9": {
+  "n_params": 7297915,
+  "gflops": 0.640077824,
+  "sec_per_step": 0.1024803911177034,
+  "fd_floor": 3.436986375507331,
+  "final_loss": 0.20943331907689572,
+  "w_sweep": [
+   {
+    "fd": 17.897,
+    "conf": 0.9781,
+    "acc": 0.9472,
+    "div": 1.0443,
+    "nn_ratio": 0.8302,
+    "w": 1.0,
+    "steps": 50,
+    "method": "euler",
+    "nfe": 50,
+    "sample_sec": 36.6468
+   },
+   {
+    "fd": 53.3833,
+    "conf": 0.9992,
+    "acc": 0.999,
+    "div": 0.8186,
+    "nn_ratio": 0.6634,
+    "w": 2.0,
+    "steps": 50,
+    "method": "euler",
+    "nfe": 100,
+    "sample_sec": 72.6785
+   },
+   {
+    "fd": 105.9996,
+    "conf": 0.9999,
+    "acc": 1.0,
+    "div": 0.755,
+    "nn_ratio": 0.6863,
+    "w": 3.0,
+    "steps": 50,
+    "method": "euler",
+    "nfe": 100,
+    "sample_sec": 72.6093
+   },
+   {
+    "fd": 174.5288,
+    "conf": 0.9999,
+    "acc": 1.0,
+    "div": 0.7061,
+    "nn_ratio": 0.7149,
+    "w": 5.0,
+    "steps": 50,
+    "method": "euler",
+    "nfe": 100,
+    "sample_sec": 72.6445
+   }
+  ],
+  "uncond": {
+   "fd": 124.5729,
+   "conf": 0.9069,
+   "class_entropy": 0.9946,
+   "nn_ratio": 1.2072
+  }
+ },
+ "ema-0.99": {
+  "n_params": 7297915,
+  "gflops": 0.640077824,
+  "sec_per_step": 0.1032702400822949,
+  "fd_floor": 3.436986375507331,
+  "final_loss": 0.21000077678263188,
+  "w_sweep": [
+   {
+    "fd": 11.2964,
+    "conf": 0.9804,
+    "acc": 0.9496,
+    "div": 1.0357,
+    "nn_ratio": 0.8146,
+    "w": 1.0,
+    "steps": 50,
+    "method": "euler",
+    "nfe": 50,
+    "sample_sec": 36.5342
+   },
+   {
+    "fd": 53.4122,
+    "conf": 0.9993,
+    "acc": 0.9988,
+    "div": 0.8093,
+    "nn_ratio": 0.6434,
+    "w": 2.0,
+    "steps": 50,
+    "method": "euler",
+    "nfe": 100,
+    "sample_sec": 72.6349
+   },
+   {
+    "fd": 108.2506,
+    "conf": 1.0,
+    "acc": 1.0,
+    "div": 0.7468,
+    "nn_ratio": 0.6491,
+    "w": 3.0,
+    "steps": 50,
+    "method": "euler",
+    "nfe": 100,
+    "sample_sec": 72.6236
+   },
+   {
+    "fd": 179.43,
+    "conf": 0.9999,
+    "acc": 1.0,
+    "div": 0.6939,
+    "nn_ratio": 0.6703,
+    "w": 5.0,
+    "steps": 50,
+    "method": "euler",
+    "nfe": 100,
+    "sample_sec": 72.5161
+   }
+  ],
+  "uncond": {
+   "fd": 107.1716,
+   "conf": 0.9088,
+   "class_entropy": 0.9965,
+   "nn_ratio": 1.2047
+  }
+ },
+ "ema-0.9999": {
+  "n_params": 7297915,
+  "gflops": 0.640077824,
+  "sec_per_step": 0.10253938191860215,
+  "fd_floor": 3.436986375507331,
+  "final_loss": 0.21031263341009615,
+  "w_sweep": [
+   {
+    "fd": 2303.1147,
+    "conf": 0.4414,
+    "acc": 0.1244,
+    "div": 0.4032,
+    "nn_ratio": 1.4203,
+    "w": 1.0,
+    "steps": 50,
+    "method": "euler",
+    "nfe": 50,
+    "sample_sec": 36.8406
+   },
+   {
+    "fd": 2275.8858,
+    "conf": 0.4474,
+    "acc": 0.1582,
+    "div": 0.4089,
+    "nn_ratio": 1.3647,
+    "w": 2.0,
+    "steps": 50,
+    "method": "euler",
+    "nfe": 100,
+    "sample_sec": 73.0884
+   },
+   {
+    "fd": 2235.4904,
+    "conf": 0.4564,
+    "acc": 0.199,
+    "div": 0.4162,
+    "nn_ratio": 1.3213,
+    "w": 3.0,
+    "steps": 50,
+    "method": "euler",
+    "nfe": 100,
+    "sample_sec": 73.019
+   },
+   {
+    "fd": 2132.343,
+    "conf": 0.4879,
+    "acc": 0.2816,
+    "div": 0.4348,
+    "nn_ratio": 1.2695,
+    "w": 5.0,
+    "steps": 50,
+    "method": "euler",
+    "nfe": 100,
+    "sample_sec": 73.087
+   }
+  ],
+  "uncond": {
+   "fd": 2312.026,
+   "conf": 0.4422,
+   "class_entropy": 0.7905,
+   "nn_ratio": 1.4913
+  }
+ },
+ "ema-0": {
+  "n_params": 7297915,
+  "gflops": 0.640077824,
+  "sec_per_step": 0.10249183919520001,
+  "fd_floor": 3.436986375507331,
+  "final_loss": 0.20991273276507855,
+  "w_sweep": [
+   {
+    "fd": 25.6734,
+    "conf": 0.9734,
+    "acc": 0.9298,
+    "div": 1.0665,
+    "nn_ratio": 0.8696,
+    "w": 1.0,
+    "steps": 50,
+    "method": "euler",
+    "nfe": 50,
+    "sample_sec": 36.7824
+   },
+   {
+    "fd": 48.1005,
+    "conf": 0.9989,
+    "acc": 0.9982,
+    "div": 0.8349,
+    "nn_ratio": 0.7342,
+    "w": 2.0,
+    "steps": 50,
+    "method": "euler",
+    "nfe": 100,
+    "sample_sec": 73.073
+   },
+   {
+    "fd": 102.5347,
+    "conf": 0.9998,
+    "acc": 1.0,
+    "div": 0.7684,
+    "nn_ratio": 0.7253,
+    "w": 3.0,
+    "steps": 50,
+    "method": "euler",
+    "nfe": 100,
+    "sample_sec": 73.0184
+   },
+   {
+    "fd": 179.0392,
+    "conf": 0.9999,
+    "acc": 1.0,
+    "div": 0.7162,
+    "nn_ratio": 0.7075,
+    "w": 5.0,
+    "steps": 50,
+    "method": "euler",
+    "nfe": 100,
+    "sample_sec": 73.0036
+   }
+  ],
+  "uncond": {
+   "fd": 166.5909,
+   "conf": 0.9022,
+   "class_entropy": 0.9808,
+   "nn_ratio": 1.2694
+  }
+ },
  "eta-0.05": {
   "n_params": 7297915,
   "gflops": 0.640077824,
@@ -2288,6 +2540,1518 @@
    "nn_ratio": 1.1343
   }
  },
+ "mem-n100-L4d128-s1": {
+  "n_params": 1253179,
+  "gflops": 0.112971776,
+  "sec_per_step": 0.03005572937800316,
+  "fd_floor": 3.436986375507331,
+  "final_loss": 0.12607890205085276,
+  "w_sweep": [
+   {
+    "fd": 65.1862,
+    "conf": 0.9879,
+    "acc": 0.9802,
+    "div": 0.9113,
+    "nn_ratio": 0.253,
+    "w": 1.0,
+    "steps": 50,
+    "method": "euler",
+    "nfe": 50,
+    "sample_sec": 5.7323
+   },
+   {
+    "fd": 75.0686,
+    "conf": 0.9949,
+    "acc": 0.9942,
+    "div": 0.8505,
+    "nn_ratio": 0.194,
+    "w": 2.0,
+    "steps": 50,
+    "method": "euler",
+    "nfe": 100,
+    "sample_sec": 12.5618
+   },
+   {
+    "fd": 92.694,
+    "conf": 0.9964,
+    "acc": 0.9956,
+    "div": 0.8228,
+    "nn_ratio": 0.2062,
+    "w": 3.0,
+    "steps": 50,
+    "method": "euler",
+    "nfe": 100,
+    "sample_sec": 12.5645
+   },
+   {
+    "fd": 117.2536,
+    "conf": 0.9973,
+    "acc": 0.996,
+    "div": 0.7794,
+    "nn_ratio": 0.2711,
+    "w": 5.0,
+    "steps": 50,
+    "method": "euler",
+    "nfe": 100,
+    "sample_sec": 12.4938
+   }
+  ],
+  "uncond": {
+   "fd": 269.3813,
+   "conf": 0.9008,
+   "class_entropy": 0.9757,
+   "nn_ratio": 1.0314
+  }
+ },
+ "mem-n100-L4d128-t1000": {
+  "n_params": 1253179,
+  "gflops": 0.112971776,
+  "sec_per_step": 0.03744892762700329,
+  "fd_floor": 3.436986375507331,
+  "final_loss": 0.6809261881113052,
+  "w_sweep": [
+   {
+    "fd": 2352.2561,
+    "conf": 0.4934,
+    "acc": 0.1008,
+    "div": 0.3284,
+    "nn_ratio": 2.083,
+    "w": 1.0,
+    "steps": 50,
+    "method": "euler",
+    "nfe": 50,
+    "sample_sec": 9.3783
+   },
+   {
+    "fd": 2338.5885,
+    "conf": 0.4992,
+    "acc": 0.104,
+    "div": 0.3298,
+    "nn_ratio": 2.0984,
+    "w": 2.0,
+    "steps": 50,
+    "method": "euler",
+    "nfe": 100,
+    "sample_sec": 18.9957
+   },
+   {
+    "fd": 2321.446,
+    "conf": 0.5056,
+    "acc": 0.1072,
+    "div": 0.3317,
+    "nn_ratio": 2.1169,
+    "w": 3.0,
+    "steps": 50,
+    "method": "euler",
+    "nfe": 100,
+    "sample_sec": 19.0168
+   },
+   {
+    "fd": 2282.1659,
+    "conf": 0.5195,
+    "acc": 0.1114,
+    "div": 0.3363,
+    "nn_ratio": 2.1823,
+    "w": 5.0,
+    "steps": 50,
+    "method": "euler",
+    "nfe": 100,
+    "sample_sec": 19.7878
+   }
+  ],
+  "uncond": {
+   "fd": 2360.7715,
+   "conf": 0.4873,
+   "class_entropy": 0.4682,
+   "nn_ratio": 2.0688
+  }
+ },
+ "mem-n100-L4d128-t2500": {
+  "n_params": 1253179,
+  "gflops": 0.112971776,
+  "sec_per_step": 0.03906812494881451,
+  "fd_floor": 3.436986375507331,
+  "final_loss": 0.2775022109895945,
+  "w_sweep": [
+   {
+    "fd": 1220.0142,
+    "conf": 0.729,
+    "acc": 0.255,
+    "div": 0.8531,
+    "nn_ratio": 1.4574,
+    "w": 1.0,
+    "steps": 50,
+    "method": "euler",
+    "nfe": 50,
+    "sample_sec": 10.3558
+   },
+   {
+    "fd": 1036.9034,
+    "conf": 0.7725,
+    "acc": 0.4608,
+    "div": 0.8283,
+    "nn_ratio": 1.4061,
+    "w": 2.0,
+    "steps": 50,
+    "method": "euler",
+    "nfe": 100,
+    "sample_sec": 17.7942
+   },
+   {
+    "fd": 896.9087,
+    "conf": 0.811,
+    "acc": 0.6144,
+    "div": 0.7947,
+    "nn_ratio": 1.383,
+    "w": 3.0,
+    "steps": 50,
+    "method": "euler",
+    "nfe": 100,
+    "sample_sec": 14.8046
+   },
+   {
+    "fd": 758.3162,
+    "conf": 0.8606,
+    "acc": 0.7542,
+    "div": 0.7399,
+    "nn_ratio": 1.3199,
+    "w": 5.0,
+    "steps": 50,
+    "method": "euler",
+    "nfe": 100,
+    "sample_sec": 14.7738
+   }
+  ],
+  "uncond": {
+   "fd": 1297.9723,
+   "conf": 0.7168,
+   "class_entropy": 0.8115,
+   "nn_ratio": 1.541
+  }
+ },
+ "mem-n100-L4d128-t5000": {
+  "n_params": 1253179,
+  "gflops": 0.112971776,
+  "sec_per_step": 0.024529783886799123,
+  "fd_floor": 3.436986375507331,
+  "final_loss": 0.18586408784985542,
+  "w_sweep": [
+   {
+    "fd": 240.6137,
+    "conf": 0.939,
+    "acc": 0.873,
+    "div": 0.9397,
+    "nn_ratio": 0.9609,
+    "w": 1.0,
+    "steps": 50,
+    "method": "euler",
+    "nfe": 50,
+    "sample_sec": 4.3993
+   },
+   {
+    "fd": 143.5863,
+    "conf": 0.986,
+    "acc": 0.9814,
+    "div": 0.778,
+    "nn_ratio": 0.7458,
+    "w": 2.0,
+    "steps": 50,
+    "method": "euler",
+    "nfe": 100,
+    "sample_sec": 9.4542
+   },
+   {
+    "fd": 154.3341,
+    "conf": 0.9919,
+    "acc": 0.9902,
+    "div": 0.7105,
+    "nn_ratio": 0.6829,
+    "w": 3.0,
+    "steps": 50,
+    "method": "euler",
+    "nfe": 100,
+    "sample_sec": 9.4843
+   },
+   {
+    "fd": 188.987,
+    "conf": 0.9926,
+    "acc": 0.9918,
+    "div": 0.6484,
+    "nn_ratio": 0.8391,
+    "w": 5.0,
+    "steps": 50,
+    "method": "euler",
+    "nfe": 100,
+    "sample_sec": 9.3502
+   }
+  ],
+  "uncond": {
+   "fd": 734.8051,
+   "conf": 0.7987,
+   "class_entropy": 0.8866,
+   "nn_ratio": 1.3573
+  }
+ },
+ "mem-n100-L4d128-t7500": {
+  "n_params": 1253179,
+  "gflops": 0.112971776,
+  "sec_per_step": 0.02501748873280206,
+  "fd_floor": 3.436986375507331,
+  "final_loss": 0.14320482909679413,
+  "w_sweep": [
+   {
+    "fd": 86.3279,
+    "conf": 0.9803,
+    "acc": 0.9556,
+    "div": 0.9275,
+    "nn_ratio": 0.454,
+    "w": 1.0,
+    "steps": 50,
+    "method": "euler",
+    "nfe": 50,
+    "sample_sec": 3.0862
+   },
+   {
+    "fd": 81.7655,
+    "conf": 0.9951,
+    "acc": 0.9942,
+    "div": 0.8285,
+    "nn_ratio": 0.3871,
+    "w": 2.0,
+    "steps": 50,
+    "method": "euler",
+    "nfe": 100,
+    "sample_sec": 6.2606
+   },
+   {
+    "fd": 99.8755,
+    "conf": 0.9964,
+    "acc": 0.9974,
+    "div": 0.7897,
+    "nn_ratio": 0.3975,
+    "w": 3.0,
+    "steps": 50,
+    "method": "euler",
+    "nfe": 100,
+    "sample_sec": 6.1385
+   },
+   {
+    "fd": 130.0371,
+    "conf": 0.997,
+    "acc": 0.9984,
+    "div": 0.7376,
+    "nn_ratio": 0.4576,
+    "w": 5.0,
+    "steps": 50,
+    "method": "euler",
+    "nfe": 100,
+    "sample_sec": 6.2445
+   }
+  ],
+  "uncond": {
+   "fd": 377.137,
+   "conf": 0.8717,
+   "class_entropy": 0.9647,
+   "nn_ratio": 1.1432
+  }
+ },
+ "mem-n100-L4d128": {
+  "n_params": 1253179,
+  "gflops": 0.112971776,
+  "sec_per_step": 0.055697103589680046,
+  "fd_floor": 3.436986375507331,
+  "final_loss": 0.12494393519312144,
+  "w_sweep": [
+   {
+    "fd": 65.8389,
+    "conf": 0.9862,
+    "acc": 0.9734,
+    "div": 0.9192,
+    "nn_ratio": 0.2641,
+    "w": 1.0,
+    "steps": 50,
+    "method": "euler",
+    "nfe": 50,
+    "sample_sec": 21.4652
+   },
+   {
+    "fd": 77.3755,
+    "conf": 0.9943,
+    "acc": 0.9972,
+    "div": 0.8472,
+    "nn_ratio": 0.2061,
+    "w": 2.0,
+    "steps": 50,
+    "method": "euler",
+    "nfe": 100,
+    "sample_sec": 48.3808
+   },
+   {
+    "fd": 95.4607,
+    "conf": 0.995,
+    "acc": 0.997,
+    "div": 0.8247,
+    "nn_ratio": 0.2136,
+    "w": 3.0,
+    "steps": 50,
+    "method": "euler",
+    "nfe": 100,
+    "sample_sec": 44.7355
+   },
+   {
+    "fd": 120.9618,
+    "conf": 0.9964,
+    "acc": 0.9986,
+    "div": 0.7831,
+    "nn_ratio": 0.2688,
+    "w": 5.0,
+    "steps": 50,
+    "method": "euler",
+    "nfe": 100,
+    "sample_sec": 39.4791
+   }
+  ],
+  "uncond": {
+   "fd": 246.5975,
+   "conf": 0.907,
+   "class_entropy": 0.9791,
+   "nn_ratio": 1.0294
+  }
+ },
+ "mem-n100-L6d256-s1": {
+  "n_params": 7297915,
+  "gflops": 0.640077824,
+  "sec_per_step": 0.10298268421280081,
+  "fd_floor": 3.436986375507331,
+  "final_loss": 0.08706536530330777,
+  "w_sweep": [
+   {
+    "fd": 67.6857,
+    "conf": 0.993,
+    "acc": 0.9958,
+    "div": 0.9008,
+    "nn_ratio": 0.0505,
+    "w": 1.0,
+    "steps": 50,
+    "method": "euler",
+    "nfe": 50,
+    "sample_sec": 36.3787
+   },
+   {
+    "fd": 77.6086,
+    "conf": 0.9944,
+    "acc": 0.9996,
+    "div": 0.855,
+    "nn_ratio": 0.046,
+    "w": 2.0,
+    "steps": 50,
+    "method": "euler",
+    "nfe": 100,
+    "sample_sec": 72.6523
+   },
+   {
+    "fd": 89.194,
+    "conf": 0.9952,
+    "acc": 0.9994,
+    "div": 0.8242,
+    "nn_ratio": 0.0477,
+    "w": 3.0,
+    "steps": 50,
+    "method": "euler",
+    "nfe": 100,
+    "sample_sec": 72.682
+   },
+   {
+    "fd": 111.6812,
+    "conf": 0.9963,
+    "acc": 0.999,
+    "div": 0.7734,
+    "nn_ratio": 0.0612,
+    "w": 5.0,
+    "steps": 50,
+    "method": "euler",
+    "nfe": 100,
+    "sample_sec": 72.5246
+   }
+  ],
+  "uncond": {
+   "fd": 87.9937,
+   "conf": 0.9817,
+   "class_entropy": 0.9802,
+   "nn_ratio": 0.0744
+  }
+ },
+ "mem-n100-L6d256": {
+  "n_params": 7297915,
+  "gflops": 0.640077824,
+  "sec_per_step": 0.0645722358849016,
+  "fd_floor": 3.436986375507331,
+  "final_loss": 0.08615602744370698,
+  "w_sweep": [
+   {
+    "fd": 69.5148,
+    "conf": 0.9922,
+    "acc": 0.9968,
+    "div": 0.8897,
+    "nn_ratio": 0.0476,
+    "w": 1.0,
+    "steps": 50,
+    "method": "euler",
+    "nfe": 50,
+    "sample_sec": 23.0271
+   },
+   {
+    "fd": 79.4202,
+    "conf": 0.9942,
+    "acc": 0.9998,
+    "div": 0.855,
+    "nn_ratio": 0.0441,
+    "w": 2.0,
+    "steps": 50,
+    "method": "euler",
+    "nfe": 100,
+    "sample_sec": 45.7162
+   },
+   {
+    "fd": 92.3465,
+    "conf": 0.9947,
+    "acc": 0.9998,
+    "div": 0.8245,
+    "nn_ratio": 0.0469,
+    "w": 3.0,
+    "steps": 50,
+    "method": "euler",
+    "nfe": 100,
+    "sample_sec": 45.6963
+   },
+   {
+    "fd": 114.0921,
+    "conf": 0.9959,
+    "acc": 0.9996,
+    "div": 0.7749,
+    "nn_ratio": 0.0626,
+    "w": 5.0,
+    "steps": 50,
+    "method": "euler",
+    "nfe": 100,
+    "sample_sec": 45.7225
+   }
+  ],
+  "uncond": {
+   "fd": 91.312,
+   "conf": 0.9857,
+   "class_entropy": 0.9752,
+   "nn_ratio": 0.0674
+  }
+ },
+ "mem-n1000-L4d128-s1": {
+  "n_params": 1253179,
+  "gflops": 0.112971776,
+  "sec_per_step": 0.030091609645297286,
+  "fd_floor": 3.436986375507331,
+  "final_loss": 0.2229754059612751,
+  "w_sweep": [
+   {
+    "fd": 45.3659,
+    "conf": 0.9629,
+    "acc": 0.9138,
+    "div": 1.0688,
+    "nn_ratio": 0.9289,
+    "w": 1.0,
+    "steps": 50,
+    "method": "euler",
+    "nfe": 50,
+    "sample_sec": 5.8594
+   },
+   {
+    "fd": 61.2241,
+    "conf": 0.9984,
+    "acc": 0.9978,
+    "div": 0.8049,
+    "nn_ratio": 0.7367,
+    "w": 2.0,
+    "steps": 50,
+    "method": "euler",
+    "nfe": 100,
+    "sample_sec": 12.5602
+   },
+   {
+    "fd": 138.4387,
+    "conf": 0.9999,
+    "acc": 1.0,
+    "div": 0.7153,
+    "nn_ratio": 0.692,
+    "w": 3.0,
+    "steps": 50,
+    "method": "euler",
+    "nfe": 100,
+    "sample_sec": 12.455
+   },
+   {
+    "fd": 243.1953,
+    "conf": 1.0,
+    "acc": 1.0,
+    "div": 0.6379,
+    "nn_ratio": 0.7238,
+    "w": 5.0,
+    "steps": 50,
+    "method": "euler",
+    "nfe": 100,
+    "sample_sec": 12.5197
+   }
+  ],
+  "uncond": {
+   "fd": 304.6001,
+   "conf": 0.8585,
+   "class_entropy": 0.9767,
+   "nn_ratio": 1.3263
+  }
+ },
+ "mem-n1000-L4d128-t1000": {
+  "n_params": 1253179,
+  "gflops": 0.112971776,
+  "sec_per_step": 0.037297263684042264,
+  "fd_floor": 3.436986375507331,
+  "final_loss": 0.6928023588955402,
+  "w_sweep": [
+   {
+    "fd": 2355.0535,
+    "conf": 0.5017,
+    "acc": 0.103,
+    "div": 0.3229,
+    "nn_ratio": 2.0811,
+    "w": 1.0,
+    "steps": 50,
+    "method": "euler",
+    "nfe": 50,
+    "sample_sec": 9.3811
+   },
+   {
+    "fd": 2341.3276,
+    "conf": 0.5059,
+    "acc": 0.1078,
+    "div": 0.3249,
+    "nn_ratio": 2.0899,
+    "w": 2.0,
+    "steps": 50,
+    "method": "euler",
+    "nfe": 100,
+    "sample_sec": 19.0569
+   },
+   {
+    "fd": 2324.7687,
+    "conf": 0.5106,
+    "acc": 0.1104,
+    "div": 0.3272,
+    "nn_ratio": 2.1066,
+    "w": 3.0,
+    "steps": 50,
+    "method": "euler",
+    "nfe": 100,
+    "sample_sec": 19.0532
+   },
+   {
+    "fd": 2287.6114,
+    "conf": 0.5206,
+    "acc": 0.1154,
+    "div": 0.3329,
+    "nn_ratio": 2.1596,
+    "w": 5.0,
+    "steps": 50,
+    "method": "euler",
+    "nfe": 100,
+    "sample_sec": 19.8218
+   }
+  ],
+  "uncond": {
+   "fd": 2363.8868,
+   "conf": 0.4982,
+   "class_entropy": 0.436,
+   "nn_ratio": 2.076
+  }
+ },
+ "mem-n1000-L4d128-t2500": {
+  "n_params": 1253179,
+  "gflops": 0.112971776,
+  "sec_per_step": 0.03913953926358372,
+  "fd_floor": 3.436986375507331,
+  "final_loss": 0.31218218195438385,
+  "w_sweep": [
+   {
+    "fd": 1336.8828,
+    "conf": 0.7018,
+    "acc": 0.1986,
+    "div": 0.8195,
+    "nn_ratio": 1.4248,
+    "w": 1.0,
+    "steps": 50,
+    "method": "euler",
+    "nfe": 50,
+    "sample_sec": 10.3883
+   },
+   {
+    "fd": 1184.1147,
+    "conf": 0.7303,
+    "acc": 0.3414,
+    "div": 0.8068,
+    "nn_ratio": 1.3292,
+    "w": 2.0,
+    "steps": 50,
+    "method": "euler",
+    "nfe": 100,
+    "sample_sec": 17.7212
+   },
+   {
+    "fd": 1050.0708,
+    "conf": 0.7656,
+    "acc": 0.4656,
+    "div": 0.785,
+    "nn_ratio": 1.2719,
+    "w": 3.0,
+    "steps": 50,
+    "method": "euler",
+    "nfe": 100,
+    "sample_sec": 14.7748
+   },
+   {
+    "fd": 896.6292,
+    "conf": 0.8161,
+    "acc": 0.6168,
+    "div": 0.7481,
+    "nn_ratio": 1.1449,
+    "w": 5.0,
+    "steps": 50,
+    "method": "euler",
+    "nfe": 100,
+    "sample_sec": 14.8129
+   }
+  ],
+  "uncond": {
+   "fd": 1403.3379,
+   "conf": 0.702,
+   "class_entropy": 0.7902,
+   "nn_ratio": 1.5451
+  }
+ },
+ "mem-n1000-L4d128-t5000": {
+  "n_params": 1253179,
+  "gflops": 0.112971776,
+  "sec_per_step": 0.024671468992205337,
+  "fd_floor": 3.436986375507331,
+  "final_loss": 0.2693007042855024,
+  "w_sweep": [
+   {
+    "fd": 478.6987,
+    "conf": 0.8696,
+    "acc": 0.6902,
+    "div": 0.9949,
+    "nn_ratio": 1.1705,
+    "w": 1.0,
+    "steps": 50,
+    "method": "euler",
+    "nfe": 50,
+    "sample_sec": 4.6598
+   },
+   {
+    "fd": 151.2437,
+    "conf": 0.9731,
+    "acc": 0.9624,
+    "div": 0.848,
+    "nn_ratio": 0.9156,
+    "w": 2.0,
+    "steps": 50,
+    "method": "euler",
+    "nfe": 100,
+    "sample_sec": 9.4513
+   },
+   {
+    "fd": 99.2272,
+    "conf": 0.9929,
+    "acc": 0.9926,
+    "div": 0.7523,
+    "nn_ratio": 0.8207,
+    "w": 3.0,
+    "steps": 50,
+    "method": "euler",
+    "nfe": 100,
+    "sample_sec": 9.4419
+   },
+   {
+    "fd": 144.8368,
+    "conf": 0.9984,
+    "acc": 0.9996,
+    "div": 0.6396,
+    "nn_ratio": 0.789,
+    "w": 5.0,
+    "steps": 50,
+    "method": "euler",
+    "nfe": 100,
+    "sample_sec": 9.4686
+   }
+  ],
+  "uncond": {
+   "fd": 941.8364,
+   "conf": 0.7819,
+   "class_entropy": 0.8186,
+   "nn_ratio": 1.4804
+  }
+ },
+ "mem-n1000-L4d128-t7500": {
+  "n_params": 1253179,
+  "gflops": 0.112971776,
+  "sec_per_step": 0.02489102363093601,
+  "fd_floor": 3.436986375507331,
+  "final_loss": 0.24016312582790852,
+  "w_sweep": [
+   {
+    "fd": 121.9911,
+    "conf": 0.949,
+    "acc": 0.8868,
+    "div": 1.0443,
+    "nn_ratio": 0.9709,
+    "w": 1.0,
+    "steps": 50,
+    "method": "euler",
+    "nfe": 50,
+    "sample_sec": 2.5124
+   },
+   {
+    "fd": 50.4016,
+    "conf": 0.9971,
+    "acc": 0.9958,
+    "div": 0.7935,
+    "nn_ratio": 0.7885,
+    "w": 2.0,
+    "steps": 50,
+    "method": "euler",
+    "nfe": 100,
+    "sample_sec": 6.232
+   },
+   {
+    "fd": 113.9693,
+    "conf": 0.9996,
+    "acc": 0.9998,
+    "div": 0.6941,
+    "nn_ratio": 0.7424,
+    "w": 3.0,
+    "steps": 50,
+    "method": "euler",
+    "nfe": 100,
+    "sample_sec": 6.2455
+   },
+   {
+    "fd": 218.2924,
+    "conf": 1.0,
+    "acc": 1.0,
+    "div": 0.6108,
+    "nn_ratio": 0.698,
+    "w": 5.0,
+    "steps": 50,
+    "method": "euler",
+    "nfe": 100,
+    "sample_sec": 6.1112
+   }
+  ],
+  "uncond": {
+   "fd": 470.7708,
+   "conf": 0.8298,
+   "class_entropy": 0.9575,
+   "nn_ratio": 1.3647
+  }
+ },
+ "mem-n1000-L4d128": {
+  "n_params": 1253179,
+  "gflops": 0.112971776,
+  "sec_per_step": 0.05577080416819081,
+  "fd_floor": 3.436986375507331,
+  "final_loss": 0.22436442571878432,
+  "w_sweep": [
+   {
+    "fd": 42.0112,
+    "conf": 0.966,
+    "acc": 0.9188,
+    "div": 1.0699,
+    "nn_ratio": 0.9063,
+    "w": 1.0,
+    "steps": 50,
+    "method": "euler",
+    "nfe": 50,
+    "sample_sec": 21.9269
+   },
+   {
+    "fd": 62.8217,
+    "conf": 0.9982,
+    "acc": 0.9974,
+    "div": 0.807,
+    "nn_ratio": 0.7125,
+    "w": 2.0,
+    "steps": 50,
+    "method": "euler",
+    "nfe": 100,
+    "sample_sec": 46.4403
+   },
+   {
+    "fd": 138.6544,
+    "conf": 0.9998,
+    "acc": 1.0,
+    "div": 0.7172,
+    "nn_ratio": 0.7214,
+    "w": 3.0,
+    "steps": 50,
+    "method": "euler",
+    "nfe": 100,
+    "sample_sec": 43.1392
+   },
+   {
+    "fd": 239.152,
+    "conf": 1.0,
+    "acc": 1.0,
+    "div": 0.6414,
+    "nn_ratio": 0.6483,
+    "w": 5.0,
+    "steps": 50,
+    "method": "euler",
+    "nfe": 100,
+    "sample_sec": 38.4245
+   }
+  ],
+  "uncond": {
+   "fd": 295.4294,
+   "conf": 0.8644,
+   "class_entropy": 0.9762,
+   "nn_ratio": 1.3097
+  }
+ },
+ "mem-n1000-L6d256-s1": {
+  "n_params": 7297915,
+  "gflops": 0.640077824,
+  "sec_per_step": 0.10254527134589735,
+  "fd_floor": 3.436986375507331,
+  "final_loss": 0.16047294363379477,
+  "w_sweep": [
+   {
+    "fd": 15.9248,
+    "conf": 0.9887,
+    "acc": 0.9588,
+    "div": 0.9715,
+    "nn_ratio": 0.6605,
+    "w": 1.0,
+    "steps": 50,
+    "method": "euler",
+    "nfe": 50,
+    "sample_sec": 36.5968
+   },
+   {
+    "fd": 61.2985,
+    "conf": 0.9996,
+    "acc": 0.9998,
+    "div": 0.7876,
+    "nn_ratio": 0.534,
+    "w": 2.0,
+    "steps": 50,
+    "method": "euler",
+    "nfe": 100,
+    "sample_sec": 72.6012
+   },
+   {
+    "fd": 91.0445,
+    "conf": 0.9998,
+    "acc": 0.9998,
+    "div": 0.7462,
+    "nn_ratio": 0.493,
+    "w": 3.0,
+    "steps": 50,
+    "method": "euler",
+    "nfe": 100,
+    "sample_sec": 72.5514
+   },
+   {
+    "fd": 120.3459,
+    "conf": 1.0,
+    "acc": 1.0,
+    "div": 0.7162,
+    "nn_ratio": 0.532,
+    "w": 5.0,
+    "steps": 50,
+    "method": "euler",
+    "nfe": 100,
+    "sample_sec": 72.575
+   }
+  ],
+  "uncond": {
+   "fd": 66.1728,
+   "conf": 0.9362,
+   "class_entropy": 0.9946,
+   "nn_ratio": 1.0421
+  }
+ },
+ "mem-n1000-L6d256": {
+  "n_params": 7297915,
+  "gflops": 0.640077824,
+  "sec_per_step": 0.06457224603799987,
+  "fd_floor": 3.436986375507331,
+  "final_loss": 0.15953384986519814,
+  "w_sweep": [
+   {
+    "fd": 17.2066,
+    "conf": 0.9877,
+    "acc": 0.9536,
+    "div": 0.9729,
+    "nn_ratio": 0.6567,
+    "w": 1.0,
+    "steps": 50,
+    "method": "euler",
+    "nfe": 50,
+    "sample_sec": 23.0694
+   },
+   {
+    "fd": 60.2932,
+    "conf": 0.9993,
+    "acc": 0.999,
+    "div": 0.7928,
+    "nn_ratio": 0.484,
+    "w": 2.0,
+    "steps": 50,
+    "method": "euler",
+    "nfe": 100,
+    "sample_sec": 45.6874
+   },
+   {
+    "fd": 89.4367,
+    "conf": 0.9999,
+    "acc": 0.9998,
+    "div": 0.7524,
+    "nn_ratio": 0.5031,
+    "w": 3.0,
+    "steps": 50,
+    "method": "euler",
+    "nfe": 100,
+    "sample_sec": 45.6581
+   },
+   {
+    "fd": 117.7479,
+    "conf": 1.0,
+    "acc": 1.0,
+    "div": 0.7151,
+    "nn_ratio": 0.5131,
+    "w": 5.0,
+    "steps": 50,
+    "method": "euler",
+    "nfe": 100,
+    "sample_sec": 45.6961
+   }
+  ],
+  "uncond": {
+   "fd": 67.7814,
+   "conf": 0.9357,
+   "class_entropy": 0.9938,
+   "nn_ratio": 1.0386
+  }
+ },
+ "mem-n300-L4d128-s1": {
+  "n_params": 1253179,
+  "gflops": 0.112971776,
+  "sec_per_step": 0.030045700229599605,
+  "fd_floor": 3.436986375507331,
+  "final_loss": 0.18753769217431546,
+  "w_sweep": [
+   {
+    "fd": 38.3381,
+    "conf": 0.9771,
+    "acc": 0.9418,
+    "div": 1.0061,
+    "nn_ratio": 0.7968,
+    "w": 1.0,
+    "steps": 50,
+    "method": "euler",
+    "nfe": 50,
+    "sample_sec": 5.6882
+   },
+   {
+    "fd": 52.5661,
+    "conf": 0.9979,
+    "acc": 0.998,
+    "div": 0.8105,
+    "nn_ratio": 0.658,
+    "w": 2.0,
+    "steps": 50,
+    "method": "euler",
+    "nfe": 100,
+    "sample_sec": 12.5918
+   },
+   {
+    "fd": 83.3641,
+    "conf": 0.999,
+    "acc": 0.9994,
+    "div": 0.7661,
+    "nn_ratio": 0.6148,
+    "w": 3.0,
+    "steps": 50,
+    "method": "euler",
+    "nfe": 100,
+    "sample_sec": 12.6193
+   },
+   {
+    "fd": 118.7361,
+    "conf": 0.9989,
+    "acc": 0.999,
+    "div": 0.7344,
+    "nn_ratio": 0.6989,
+    "w": 5.0,
+    "steps": 50,
+    "method": "euler",
+    "nfe": 100,
+    "sample_sec": 12.5419
+   }
+  ],
+  "uncond": {
+   "fd": 273.0598,
+   "conf": 0.876,
+   "class_entropy": 0.979,
+   "nn_ratio": 1.2279
+  }
+ },
+ "mem-n300-L4d128": {
+  "n_params": 1253179,
+  "gflops": 0.112971776,
+  "sec_per_step": 0.057198780643660574,
+  "fd_floor": 3.436986375507331,
+  "final_loss": 0.18719027753174305,
+  "w_sweep": [
+   {
+    "fd": 35.9305,
+    "conf": 0.9741,
+    "acc": 0.9408,
+    "div": 1.0067,
+    "nn_ratio": 0.7882,
+    "w": 1.0,
+    "steps": 50,
+    "method": "euler",
+    "nfe": 50,
+    "sample_sec": 24.2067
+   },
+   {
+    "fd": 55.5963,
+    "conf": 0.9981,
+    "acc": 0.9966,
+    "div": 0.8202,
+    "nn_ratio": 0.6533,
+    "w": 2.0,
+    "steps": 50,
+    "method": "euler",
+    "nfe": 100,
+    "sample_sec": 47.8808
+   },
+   {
+    "fd": 87.2269,
+    "conf": 0.9992,
+    "acc": 0.999,
+    "div": 0.7734,
+    "nn_ratio": 0.6599,
+    "w": 3.0,
+    "steps": 50,
+    "method": "euler",
+    "nfe": 100,
+    "sample_sec": 42.9863
+   },
+   {
+    "fd": 122.6566,
+    "conf": 0.9993,
+    "acc": 0.999,
+    "div": 0.7398,
+    "nn_ratio": 0.7047,
+    "w": 5.0,
+    "steps": 50,
+    "method": "euler",
+    "nfe": 100,
+    "sample_sec": 38.5811
+   }
+  ],
+  "uncond": {
+   "fd": 255.6291,
+   "conf": 0.8734,
+   "class_entropy": 0.9808,
+   "nn_ratio": 1.2358
+  }
+ },
+ "mem-n300-L6d256-s1": {
+  "n_params": 7297915,
+  "gflops": 0.640077824,
+  "sec_per_step": 0.10248476844119724,
+  "fd_floor": 3.436986375507331,
+  "final_loss": 0.11390950739383698,
+  "w_sweep": [
+   {
+    "fd": 23.569,
+    "conf": 0.9938,
+    "acc": 0.9846,
+    "div": 0.9424,
+    "nn_ratio": 0.1596,
+    "w": 1.0,
+    "steps": 50,
+    "method": "euler",
+    "nfe": 50,
+    "sample_sec": 36.8148
+   },
+   {
+    "fd": 41.4915,
+    "conf": 0.9982,
+    "acc": 0.9992,
+    "div": 0.8533,
+    "nn_ratio": 0.1344,
+    "w": 2.0,
+    "steps": 50,
+    "method": "euler",
+    "nfe": 100,
+    "sample_sec": 73.0295
+   },
+   {
+    "fd": 55.4118,
+    "conf": 0.9987,
+    "acc": 0.9994,
+    "div": 0.8232,
+    "nn_ratio": 0.1364,
+    "w": 3.0,
+    "steps": 50,
+    "method": "euler",
+    "nfe": 100,
+    "sample_sec": 72.9324
+   },
+   {
+    "fd": 76.4388,
+    "conf": 0.9993,
+    "acc": 1.0,
+    "div": 0.7879,
+    "nn_ratio": 0.168,
+    "w": 5.0,
+    "steps": 50,
+    "method": "euler",
+    "nfe": 100,
+    "sample_sec": 73.0227
+   }
+  ],
+  "uncond": {
+   "fd": 74.4295,
+   "conf": 0.9599,
+   "class_entropy": 0.9868,
+   "nn_ratio": 0.7348
+  }
+ },
+ "mem-n300-L6d256": {
+  "n_params": 7297915,
+  "gflops": 0.640077824,
+  "sec_per_step": 0.06457277401749743,
+  "fd_floor": 3.436986375507331,
+  "final_loss": 0.11232335091382266,
+  "w_sweep": [
+   {
+    "fd": 24.3981,
+    "conf": 0.9938,
+    "acc": 0.982,
+    "div": 0.9481,
+    "nn_ratio": 0.1174,
+    "w": 1.0,
+    "steps": 50,
+    "method": "euler",
+    "nfe": 50,
+    "sample_sec": 23.0488
+   },
+   {
+    "fd": 41.7715,
+    "conf": 0.9985,
+    "acc": 0.9998,
+    "div": 0.8655,
+    "nn_ratio": 0.1049,
+    "w": 2.0,
+    "steps": 50,
+    "method": "euler",
+    "nfe": 100,
+    "sample_sec": 45.6787
+   },
+   {
+    "fd": 56.0017,
+    "conf": 0.9989,
+    "acc": 1.0,
+    "div": 0.8358,
+    "nn_ratio": 0.1116,
+    "w": 3.0,
+    "steps": 50,
+    "method": "euler",
+    "nfe": 100,
+    "sample_sec": 45.6661
+   },
+   {
+    "fd": 76.6758,
+    "conf": 0.9994,
+    "acc": 1.0,
+    "div": 0.7903,
+    "nn_ratio": 0.1381,
+    "w": 5.0,
+    "steps": 50,
+    "method": "euler",
+    "nfe": 100,
+    "sample_sec": 45.6775
+   }
+  ],
+  "uncond": {
+   "fd": 80.5974,
+   "conf": 0.9621,
+   "class_entropy": 0.9812,
+   "nn_ratio": 0.6618
+  }
+ },
+ "mem-n3000-L4d128-s1": {
+  "n_params": 1253179,
+  "gflops": 0.112971776,
+  "sec_per_step": 0.029850413165800272,
+  "fd_floor": 3.436986375507331,
+  "final_loss": 0.22861132784187793,
+  "w_sweep": [
+   {
+    "fd": 50.706,
+    "conf": 0.9586,
+    "acc": 0.8992,
+    "div": 1.081,
+    "nn_ratio": 0.9194,
+    "w": 1.0,
+    "steps": 50,
+    "method": "euler",
+    "nfe": 50,
+    "sample_sec": 6.2161
+   },
+   {
+    "fd": 55.6506,
+    "conf": 0.998,
+    "acc": 0.9968,
+    "div": 0.8105,
+    "nn_ratio": 0.7272,
+    "w": 2.0,
+    "steps": 50,
+    "method": "euler",
+    "nfe": 100,
+    "sample_sec": 12.5504
+   },
+   {
+    "fd": 137.6503,
+    "conf": 0.9999,
+    "acc": 1.0,
+    "div": 0.7139,
+    "nn_ratio": 0.6394,
+    "w": 3.0,
+    "steps": 50,
+    "method": "euler",
+    "nfe": 100,
+    "sample_sec": 12.4068
+   },
+   {
+    "fd": 258.6962,
+    "conf": 1.0,
+    "acc": 1.0,
+    "div": 0.6341,
+    "nn_ratio": 0.621,
+    "w": 5.0,
+    "steps": 50,
+    "method": "euler",
+    "nfe": 100,
+    "sample_sec": 12.5475
+   }
+  ],
+  "uncond": {
+   "fd": 302.8964,
+   "conf": 0.8516,
+   "class_entropy": 0.9796,
+   "nn_ratio": 1.3452
+  }
+ },
+ "mem-n3000-L4d128": {
+  "n_params": 1253179,
+  "gflops": 0.112971776,
+  "sec_per_step": 0.05572445212388411,
+  "fd_floor": 3.436986375507331,
+  "final_loss": 0.2293638924956322,
+  "w_sweep": [
+   {
+    "fd": 48.1813,
+    "conf": 0.9605,
+    "acc": 0.9028,
+    "div": 1.0867,
+    "nn_ratio": 0.8927,
+    "w": 1.0,
+    "steps": 50,
+    "method": "euler",
+    "nfe": 50,
+    "sample_sec": 22.8124
+   },
+   {
+    "fd": 54.2476,
+    "conf": 0.9978,
+    "acc": 0.997,
+    "div": 0.8129,
+    "nn_ratio": 0.764,
+    "w": 2.0,
+    "steps": 50,
+    "method": "euler",
+    "nfe": 100,
+    "sample_sec": 48.4739
+   },
+   {
+    "fd": 133.764,
+    "conf": 0.9997,
+    "acc": 0.9998,
+    "div": 0.7195,
+    "nn_ratio": 0.6506,
+    "w": 3.0,
+    "steps": 50,
+    "method": "euler",
+    "nfe": 100,
+    "sample_sec": 44.5226
+   },
+   {
+    "fd": 245.5517,
+    "conf": 0.9999,
+    "acc": 0.9998,
+    "div": 0.6466,
+    "nn_ratio": 0.7415,
+    "w": 5.0,
+    "steps": 50,
+    "method": "euler",
+    "nfe": 100,
+    "sample_sec": 39.2336
+   }
+  ],
+  "uncond": {
+   "fd": 296.1375,
+   "conf": 0.8579,
+   "class_entropy": 0.9805,
+   "nn_ratio": 1.3335
+  }
+ },
+ "mem-n3000-L6d256-s1": {
+  "n_params": 7297915,
+  "gflops": 0.640077824,
+  "sec_per_step": 0.1025444237163989,
+  "fd_floor": 3.436986375507331,
+  "final_loss": 0.20143040008842944,
+  "w_sweep": [
+   {
+    "fd": 7.684,
+    "conf": 0.9844,
+    "acc": 0.9608,
+    "div": 1.0166,
+    "nn_ratio": 0.7991,
+    "w": 1.0,
+    "steps": 50,
+    "method": "euler",
+    "nfe": 50,
+    "sample_sec": 36.5796
+   },
+   {
+    "fd": 67.4457,
+    "conf": 0.9992,
+    "acc": 0.9992,
+    "div": 0.7993,
+    "nn_ratio": 0.6358,
+    "w": 2.0,
+    "steps": 50,
+    "method": "euler",
+    "nfe": 100,
+    "sample_sec": 72.6688
+   },
+   {
+    "fd": 119.9568,
+    "conf": 0.9998,
+    "acc": 0.9998,
+    "div": 0.7443,
+    "nn_ratio": 0.5691,
+    "w": 3.0,
+    "steps": 50,
+    "method": "euler",
+    "nfe": 100,
+    "sample_sec": 72.6195
+   },
+   {
+    "fd": 183.1086,
+    "conf": 0.9999,
+    "acc": 0.9998,
+    "div": 0.6985,
+    "nn_ratio": 0.6539,
+    "w": 5.0,
+    "steps": 50,
+    "method": "euler",
+    "nfe": 100,
+    "sample_sec": 72.5962
+   }
+  ],
+  "uncond": {
+   "fd": 99.2308,
+   "conf": 0.9158,
+   "class_entropy": 0.9949,
+   "nn_ratio": 1.2058
+  }
+ },
+ "mem-n3000-L6d256": {
+  "n_params": 7297915,
+  "gflops": 0.640077824,
+  "sec_per_step": 0.06457325787530281,
+  "fd_floor": 3.436986375507331,
+  "final_loss": 0.20118594789505004,
+  "w_sweep": [
+   {
+    "fd": 7.5127,
+    "conf": 0.9836,
+    "acc": 0.9522,
+    "div": 1.0276,
+    "nn_ratio": 0.8075,
+    "w": 1.0,
+    "steps": 50,
+    "method": "euler",
+    "nfe": 50,
+    "sample_sec": 23.0256
+   },
+   {
+    "fd": 64.7917,
+    "conf": 0.9995,
+    "acc": 0.9992,
+    "div": 0.8104,
+    "nn_ratio": 0.6553,
+    "w": 2.0,
+    "steps": 50,
+    "method": "euler",
+    "nfe": 100,
+    "sample_sec": 45.5919
+   },
+   {
+    "fd": 115.4775,
+    "conf": 1.0,
+    "acc": 1.0,
+    "div": 0.752,
+    "nn_ratio": 0.6578,
+    "w": 3.0,
+    "steps": 50,
+    "method": "euler",
+    "nfe": 100,
+    "sample_sec": 45.5705
+   },
+   {
+    "fd": 178.0382,
+    "conf": 1.0,
+    "acc": 1.0,
+    "div": 0.7065,
+    "nn_ratio": 0.5994,
+    "w": 5.0,
+    "steps": 50,
+    "method": "euler",
+    "nfe": 100,
+    "sample_sec": 45.4516
+   }
+  ],
+  "uncond": {
+   "fd": 85.4507,
+   "conf": 0.9158,
+   "class_entropy": 0.9954,
+   "nn_ratio": 1.1821
+  }
+ },
  "patch-p2": {
   "n_params": 7313155,
   "gflops": 2.829504512,
@@ -2414,6 +4178,7 @@
    "nn_ratio": 1.2087
   }
  },
+ "posthoc": {},
  "scale-L12-d384": {
   "n_params": 32313275,
   "gflops": 2.824065024,

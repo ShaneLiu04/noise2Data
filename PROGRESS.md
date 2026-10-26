@@ -24,7 +24,7 @@
 
 - [x] `lab1` 包：Euler / Heun / EM、Brownian、OU、GBM、高斯混合解析 score、Langevin、MALA、OU diffusion；16 个测试
 - [x] 官方 notebook 填空并执行（`lab_one_solution.ipynb`，中文问答）
-- [x] 309 个实验任务、14 张图：收敛阶、稳定域、Langevin 收敛、ULA 偏差、Kramers 亚稳态、score 成本、MALA、退火 Langevin、微型 diffusion（SDE / ODE × 网格）
+- [x] 309 个实验任务、另有 297 个后续任务、19 张图：收敛阶、稳定域、Langevin、MALA 维度缩放、score 误差、熵网格、噪声级、微型 diffusion
 - [x] 报告中的面试章节：推导速记、20 道问答、追问链、白板代码、静默 bug、开放问题
 - [x] [Lab 1 报告](reports/lab1/lab1_report.pdf)与[面试向综述](reports/survey/survey.pdf)（LaTeX，77 篇引用）
 
@@ -35,7 +35,7 @@
 - [x] 前 39 个实验任务、8 张图：损失分解、各 `t` 的 score 误差、SDE 的 `σ` 与噪声 schedule、乘积噪声 bug、schedule 与少步数、OT 耦合、记忆与泛化
 - [x] [Lab 2 报告](reports/lab2/lab2_report.pdf)（含面试章节），综述同步补充
 - [x] 面试追问的三组实验（24 个任务）：一轮 reflow、宽度对记忆、按时间选择 score；写进报告、作品集故事 7–10 和题库 Q21–Q25
-- [x] N × 宽度网格（36 个任务）：超额记忆由 N/宽度 决定；Lab 2 共 99 个任务、12 张图
+- [x] N × 宽度、深度、训练步数：超额记忆同方向；Lab 2 共 183 个任务、14 张图
 
 ## Lab 3（[实现](solutions/iap2026/lab3-dit-vae/README.md)）
 
@@ -43,6 +43,7 @@
 - [x] 官方 notebook 填空（`lab_three_solution.ipynb`）；仓库中为 CPU 冒烟执行
 - [x] GMM 上的闭式 CFG：倾斜分布对照、guidance 区间、分量方差扫描与普适性推导
 - [x] 36 个 GPU 训练任务：主模型 guidance / EMA / 步数与采样器，条件注入 × 2 种子与无位置编码，规模与 patch size，η，VAE 的 β 与潜通道，潜空间 DiT 的标准化与后验采样
+- [x] 另有 28 个 GPU 任务：小训练集两个种子、小模型五档步数、EMA 衰减；16 张图写进报告
 - [x] [Lab 3 报告](reports/lab3/lab3_report.pdf)（含面试章节）；题库 Q26–Q35、作品集故事 11–12、公式卡同步补充
 
 ## 面试出口
@@ -53,8 +54,8 @@
 
 ## 还没做
 
-- [ ] Lab 3：小训练集记忆实验（`mem` 族）与完整的 MNIST guidance 区间扫描重跑取回；GPU 上完整执行 notebook
-- [ ] Lab 2：两个 score 头联合训练、损失权重随 `t` 变化；记忆转折点在深度、参数量和数据维数上是否仍由同一个比例决定（宽度已测，见 N × 宽度网格）
+- [ ] Lab 3：GPU 上以完整步数执行 notebook
+- [ ] Lab 2：两个 score 头联合训练、损失权重随 `t` 变化；图像上匹配参数量的深度对宽度还没做（二维上宽度、深度、步数已分开测）
 - [ ] 余弦 schedule 的优势在调整时间网格后是否还在
 - [ ] 128 步时 SDE 略差于 ODE 的原因（对 score 换算做消融）
 - [ ] 离散实验换成带注意力的后验网络

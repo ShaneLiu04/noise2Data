@@ -1,0 +1,1 @@
+{"eps": 0.1, "method": "ode_heun", "nfe": 32, "n_steps": 16, "mmd": 0.11764359474182129, "sw2": 2.0672481060028076, "occ_tv": 0.11549998819828033, "n_knots": 17, "job": {"family": "score_err", "eps": 0.1, "method": "ode_heun", "seed": 1, "name": "serr_e0.1_ode_heun_seed1"}, "wall_seconds": 19.746894857962616}

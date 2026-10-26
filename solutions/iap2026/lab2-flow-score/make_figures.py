@@ -646,8 +646,71 @@ def fig_nwidth():
     return {"nwidth": out}
 
 
+def _capacity_fig(family, xkey, xlabel, title_b, fname):
+    rows = load(family)
+    if not rows:
+        return {}
+    plt = _plt()
+    fig, axes = plt.subplots(1, 3, figsize=(12.2, 3.5))
+    Ns = sorted({r["n_train"] for r in rows})
+    out = {}
+    for i, N in enumerate(Ns):
+        part = [r for r in rows if r["n_train"] == N]
+        xs = sorted({r[xkey] for r in part})
+        memo = [ms(r["net"]["memo"] for r in part if r[xkey] == x) for x in xs]
+        base = ms(r["baseline_memo"] for r in part)[0]
+        excess = [(a - base) / max(1 - base, 1e-6) for a, _ in memo]
+        sw = [ms(r["net"]["sw2"] for r in part if r[xkey] == x) for x in xs]
+        params = [ms(r["n_params"] for r in part if r[xkey] == x)[0] for x in xs]
+        axes[0].errorbar(xs, [a for a, _ in memo], yerr=[b for _, b in memo], fmt="o-", ms=4, capsize=2, color=f"C{i}", label=f"N={N}")
+        axes[0].axhline(base, color=f"C{i}", ls=":", lw=0.7)
+        axes[1].plot([N / p for p in params], excess, "o-", ms=4, color=f"C{i}", label=f"N={N}")
+        axes[2].errorbar(xs, [a for a, _ in sw], yerr=[b for _, b in sw], fmt="o-", ms=4, capsize=2, color=f"C{i}", label=f"N={N}")
+        out[str(N)] = {str(x): {"memo": memo[j][0], "excess": excess[j], "params": params[j], "sw2": sw[j][0]}
+                       for j, x in enumerate(xs)} | {"baseline": base}
+    axes[0].set(xlabel=xlabel, ylabel="fraction within 0.1 of a training point", title="(a) memorisation")
+    axes[1].set(xscale="log", xlabel="training points per parameter", ylabel="excess memorisation", title=title_b)
+    axes[2].set(xlabel=xlabel, ylabel="sliced W2", title="(c) distance to the true checkerboard")
+    for ax in axes:
+        ax.legend(fontsize=6.5)
+    fig.tight_layout()
+    save(fig, fname)
+    return {family: out}
+
+
+def fig_depth():
+    return _capacity_fig("depth", "depth", "MLP depth (width 64)", "(b) does N / parameters collapse the curves?", "fig13_depth")
+
+
+def fig_nsteps():
+    rows = load("nsteps")
+    if not rows:
+        return {}
+    plt = _plt()
+    fig, axes = plt.subplots(1, 2, figsize=(9.4, 3.5))
+    out = {}
+    for i, N in enumerate(sorted({r["n_train"] for r in rows})):
+        part = [r for r in rows if r["n_train"] == N]
+        steps = sorted({r["job"]["steps"] for r in part})
+        memo = [ms(r["net"]["memo"] for r in part if r["job"]["steps"] == s) for s in steps]
+        base = ms(r["baseline_memo"] for r in part)[0]
+        axes[0].errorbar(steps, [a for a, _ in memo], yerr=[b for _, b in memo], fmt="o-", ms=4, capsize=2, color=f"C{i}", label=f"N={N}")
+        axes[0].axhline(base, color=f"C{i}", ls=":", lw=0.7)
+        sw = [ms(r["net"]["sw2"] for r in part if r["job"]["steps"] == s) for s in steps]
+        axes[1].errorbar(steps, [a for a, _ in sw], yerr=[b for _, b in sw], fmt="o-", ms=4, capsize=2, color=f"C{i}", label=f"N={N}")
+        out[str(N)] = {str(s): {"memo": memo[j][0], "sw2": sw[j][0]} for j, s in enumerate(steps)} | {"baseline": base}
+    axes[0].set(xscale="log", xlabel="training steps", ylabel="fraction within 0.1 of a training point",
+                title="(a) memorisation vs training length")
+    axes[1].set(xscale="log", xlabel="training steps", ylabel="sliced W2", title="(b) distance to the true checkerboard")
+    for ax in axes:
+        ax.legend(fontsize=7)
+    fig.tight_layout()
+    save(fig, "fig14_steps")
+    return {"nsteps": out}
+
+
 FIGS = [fig_paths, fig_loss_decomp, fig_per_t, fig_score_fields, fig_sde, fig_schedules, fig_coupling, fig_memo,
-        fig_reflow, fig_width, fig_blend, fig_nwidth]
+        fig_reflow, fig_width, fig_blend, fig_nwidth, fig_depth, fig_nsteps]
 
 
 def _run(i):

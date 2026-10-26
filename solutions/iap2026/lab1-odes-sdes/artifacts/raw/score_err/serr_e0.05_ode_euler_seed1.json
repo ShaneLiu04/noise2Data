@@ -1,0 +1,1 @@
+{"eps": 0.05, "method": "ode_euler", "nfe": 32, "n_steps": 32, "mmd": 0.06246757507324219, "sw2": 1.541653037071228, "occ_tv": 0.11050000786781311, "n_knots": 33, "job": {"family": "score_err", "eps": 0.05, "method": "ode_euler", "seed": 1, "name": "serr_e0.05_ode_euler_seed1"}, "wall_seconds": 29.255409772973508}

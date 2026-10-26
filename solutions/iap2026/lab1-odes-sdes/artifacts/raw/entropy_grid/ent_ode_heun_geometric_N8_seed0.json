@@ -1,0 +1,1 @@
+{"method": "ode_heun", "n_steps": 8, "grid": "geometric", "mmd": 0.26477980613708496, "sw2": 2.4606757164001465, "occ_tv": 0.10750001668930054, "n_knots": 9, "job": {"family": "entropy_grid", "method": "ode_heun", "grid": "geometric", "n_steps": 8, "seed": 0, "name": "ent_ode_heun_geometric_N8_seed0"}, "wall_seconds": 3.2905416609719396}

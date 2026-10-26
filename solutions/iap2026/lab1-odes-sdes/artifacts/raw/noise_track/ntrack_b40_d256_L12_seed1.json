@@ -1,0 +1,1 @@
+{"d": 256, "levels": 12, "ratio": 1.3984334944969823, "budget": 40, "radius": 1.9875415563583374, "job": {"family": "noise_track", "d": 256, "levels": 12, "budget": 40, "seed": 1, "name": "ntrack_b40_d256_L12_seed1"}, "wall_seconds": 0.38479684200137854}

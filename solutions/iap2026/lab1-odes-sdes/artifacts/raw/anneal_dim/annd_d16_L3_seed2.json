@@ -1,0 +1,1 @@
+{"d": 16, "levels": 3, "ratio": 6.324555320336759, "budget": 2000, "occ_tv": 0.007333338260650635, "job": {"family": "anneal_dim", "d": 16, "levels": 3, "seed": 2, "name": "annd_d16_L3_seed2"}, "wall_seconds": 10.407807309995405}

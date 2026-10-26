@@ -1,0 +1,1 @@
+{"eps": 0.4, "method": "sde", "nfe": 32, "n_steps": 32, "mmd": 0.17593204975128174, "sw2": 2.625342607498169, "occ_tv": 0.18850000202655792, "n_knots": 33, "job": {"family": "score_err", "eps": 0.4, "method": "sde", "seed": 2, "name": "serr_e0.4_sde_seed2"}, "wall_seconds": 18.748611499962863}
