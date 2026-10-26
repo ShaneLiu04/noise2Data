@@ -350,7 +350,7 @@ nn  & 1.12 & 0.78 & 0.70 & 0.68 & 0.67 & 0.70 & 0.71 & 0.66 & 0.65 & 0.74\\
 
 \paragraph{结果三：EMA 是免费的大幅提升。}不用 EMA 的原始权重在 $w=1$ 时 FD 为 18.5，是 EMA 权重（4.93）的 3.7 倍，准确率也更低（0.952 对 0.966）。$w=3$ 时两者接近（78 对 86），因为 guidance 的收缩掩盖了模型间的差异。EMA 相当于对最后几千步的权重做平均\cite{polyak1992acceleration}，抵消了 SGD 噪声；在扩散/flow 模型中它几乎是必需的\cite{ho2020denoising,karras2022elucidating}。面试中的一个推论是：\emph{用 $w=3$ 的样本比较两个模型或两个检查点，会低估它们的差距}；比较模型质量应当用 $w=1$（或多个 $w$）的指标。
 
-\paragraph{结果四：最近邻距离随 $w$ 下降，但不是复制。}最近训练样本距离比从 $w=0$ 的 1.12 降到 $w\ge1.5$ 的 0.65--0.70。这并不表示模型在复制训练集：MNIST 的 6 万张训练图覆盖了每类的典型写法，guidance 把样本推向类别的高密度区，自然离某张训练图更近。不过最近邻比本身无法区分「落在高密度区」与「复制」：两者都会让它变小。能给出上界的只有一点：若一半以上的样本是训练图的拷贝，中位数会接近 0，而实测值是 0.78。直接的检验要在小训练子集上训练、看最近邻对照图（Lab 2 的做法）。我们已经实现了这个实验（\texttt{mem} 族，$N\in\{100,300,1000,3000\}$），但 GPU 实例在汇总结果之前中断，因此这里不报告数字，留作开放问题（\cref{sec:limits}）。
+\paragraph{结果四：最近邻距离随 $w$ 下降，但不是复制。}最近训练样本距离比从 $w=0$ 的 1.12 降到 $w\ge1.5$ 的 0.65--0.74。这并不表示模型在复制训练集：MNIST 的 6 万张训练图覆盖了每类的典型写法，guidance 把样本推向类别的高密度区，自然离某张训练图更近。不过最近邻比本身无法区分「落在高密度区」与「复制」：两者都会让它变小。能给出上界的只有一点：若一半以上的样本是训练图的拷贝，中位数会接近 0，而实测值是 0.78。直接的检验要在小训练子集上训练、看最近邻对照图（Lab 2 的做法）。我们已经实现了这个实验（\texttt{mem} 族，$N\in\{100,300,1000,3000\}$），但 GPU 实例在汇总结果之前中断，因此这里不报告数字，留作开放问题（\cref{sec:limits}）。
 
 %---------------------------------------------------------------------
 \subsection{采样步数与采样器}\label{sec:steps}
@@ -664,7 +664,7 @@ R & 大 $w$ 为什么会产生伪影？ & 网络误差 $\delta$ 被放大约 $2w
 R & VAE 的潜维数怎么选？ & 维数决定压缩率与生成难度。本文中，在相同 $\beta$ 下 4 通道潜变量的重建 MSE 是 128 通道的 $1/6$，因为共享标量方差使 KL 的代价随维数增长。潜空间 DiT 上，4 通道的 FD 为 7.8，128 通道为 47；重建最好的 $\beta=0.1$ 并不生成最好（21.3）（\cref{sec:ldm}）。 \\
 R & 为什么潜变量需要缩放？ & 编码器均值标准差为 $0.18$，远小于噪声尺度；不缩放时路径的大部分时间信噪比极低。SD 用常数 0.18215 缩放\cite{rombach2022high}；也可以调整噪声调度\cite{chen2023importance,hoogeboom2023simple}。 \\
 R & DiT 的 scaling 规律是什么？ & 原论文：FID 随 GFLOPs 单调下降，与参数量相比 GFLOPs 是更好的预测量\cite{peebles2023scalable}。本文：GFLOPs 增加 49 倍，$w=1$ 的 FD 从 277 单调降到 5.4，双对数坐标下近似直线；参数量相同的三种 patch size 的 FD 相差 3 倍（\cref{fig:scaling}）。 \\
-R & 生成模型会记忆训练集吗？ & Lab 2 中，记忆由训练集大小与模型宽度之比决定。本文 MNIST 主模型的最近邻比在 $w=1$ 时为 0.78，$w\ge1.5$ 时为 0.65--0.70，但这个指标不能区分「高密度区」与「复制」，需要小训练集实验才能回答（\cref{sec:main} 结果四）；大模型上的数据提取见 \cite{carlini2023extracting,somepalli2023diffusion}。 \\
+R & 生成模型会记忆训练集吗？ & Lab 2 中，记忆由训练集大小与模型宽度之比决定。本文 MNIST 主模型的最近邻比在 $w=1$ 时为 0.78，$w\ge1.5$ 时为 0.65--0.74，但这个指标不能区分「高密度区」与「复制」，需要小训练集实验才能回答（\cref{sec:main} 结果四）；大模型上的数据提取见 \cite{carlini2023extracting,somepalli2023diffusion}。 \\
 \end{longtable}
 }
 
@@ -752,7 +752,7 @@ FD 用 \texttt{sqrtm} 且未处理复数 & 偶发的 NaN 或负值 & 用特征�
   \item \textbf{CFG 收缩率的闭式。}\Cref{app:universal} 证明了收缩比只依赖 $w$（及分量的几何），但没有给出它的表达式：$w=1.5,2,3,5,8$ 时为 $0.845,0.777,0.709,0.649,0.611$，似乎趋于一个正的极限。在两个分量、$\delta$ 的一维动力学下能否解出这个函数，并与 \cite{bradley2024classifier} 的预测比较？分量个数与间距如何改变它？
   \item \textbf{guidance 区间与多样性。}GMM 上 $[0,0.2)$ 主要决定外推、$[0.2,0.5)$ 主要决定收缩。在 MNIST 或更大的数据上，是否存在一个只提高保真度、不损失多样性的区间？
   \item \textbf{KL 价格与潜维数。}标量后验方差使 KL 的价格与维数成正比。若改为逐维方差，或按维数归一化 $\beta$，4 通道与 128 通道 VAE 的率失真曲线是否重合？对潜空间生成质量的影响如何？
-  \item \textbf{记忆与容量。}Lab 2 中记忆由 $N/\text{宽度}$ 决定。MNIST 上的 DiT 在 6 万张图上不记忆；若把训练集缩小到几百张，转折点在哪里，是否仍与模型 FLOPs 成比例？
+  \item \textbf{记忆与容量。}Lab 2 中记忆由 $N/\text{宽度}$ 决定。MNIST 主模型在 $w\ge1$ 时的最近邻比为 0.65--0.78，这个指标分不清「落在高密度区」与「复制训练图」。若把训练集缩小到几百张，最近邻比在哪里跌向 0，转折点是否仍与模型容量成比例？\texttt{mem} 族任务就是为此设计的，结果尚未取回。
 \end{enumerate}
 
 %=====================================================================
@@ -772,10 +772,12 @@ FD 用 \texttt{sqrtm} 且未处理复数 & 偶发的 NaN 或负值 & 用特征�
 cd solutions/iap2026/lab3-dit-vae
 python -m pytest -q tests                      # 17 passed, ~8 s (CPU)
 python gmm_experiments.py                      # GMM closed-form CFG + guidance intervals (CPU, ~2 min)
+python gmm_experiments.py --s-sweep            # component-variance sweep for the universality appendix (CPU)
 python run_experiments.py --job prep           # MNIST cache + evaluation classifier (99.48%)
 python run_experiments.py --family main cond patch scale eta --workers 9   # DiT jobs (GPU)
 python run_experiments.py --family vae ldm --workers 8                     # VAE, then latent DiT
-python posthoc.py                              # guidance intervals + nearest-neighbour pairs on main.pt
+python run_experiments.py --family mem --workers 8                         # small-training-set memorisation (results not retrieved)
+python posthoc.py                              # guidance intervals + nearest-neighbour pairs; needs checkpoints/main.pt (not in git)
 python build_notebook.py                       # build + execute lab_three_solution.ipynb (GPU)
 python make_figures.py                         # figures + artifacts/summary.json
 cd ../../../reports/lab3 && latexmk -xelatex lab3_report.tex

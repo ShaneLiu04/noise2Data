@@ -69,7 +69,7 @@
 
 ## Lab 3：CFG、DiT、VAE 与潜空间 Flow Matching
 
-[Lab 3 实现](solutions/iap2026/lab3-dit-vae/README.md)包括 17 个测试、端到端执行的 notebook、GMM 上的闭式 CFG 实验和 36 个 GPU 训练任务（22 个像素 DiT、6 个 VAE、8 个潜空间 DiT，一张 RTX 6000D），13 张图，另有一份 [32 页报告](reports/lab3/lab3_report.pdf)。图像指标用一个测试准确率 99.48% 的 MNIST 分类器：类别准确率、分类器特征上的 FD、类内多样性、最近训练样本距离比。
+[Lab 3 实现](solutions/iap2026/lab3-dit-vae/README.md)包括 17 个测试、在 CPU 上以缩减步数跑通全部单元的 notebook、GMM 上的闭式 CFG 实验和 36 个 GPU 训练任务（22 个像素 DiT、6 个 VAE、8 个潜空间 DiT，一张 RTX 6000D），13 张图，另有一份 [32 页报告](reports/lab3/lab3_report.pdf)。图像指标用一个测试准确率 99.48% 的 MNIST 分类器：类别准确率、分类器特征上的 FD、类内多样性、最近训练样本距离比。
 
 ![gmm](solutions/iap2026/lab3-dit-vae/artifacts/figures/fig01_gmm_cfg.png)
 

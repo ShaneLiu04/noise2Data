@@ -5,7 +5,7 @@
 - 官方材料：[Lecture 03](../slides/iap2026/20260123_Lecture_03.pdf) ·
   [讲义 arXiv:2506.02070](https://arxiv.org/abs/2506.02070) ·
   [Lab 说明](../assignments/README.md)
-- 状态：初稿（与讲义的 score 公式、Fokker–Planck、SDE 扩展定理对齐）
+- 状态：已核对（与讲义的 score 公式、Fokker–Planck、SDE 扩展定理对齐）
 
 ## 摘要
 

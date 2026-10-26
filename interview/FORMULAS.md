@@ -1,7 +1,7 @@
 # 可手推的公式卡
 
 每条先写结论，再写短推导，最后给一个可以口算的检查。全表在 [COURSE-QA](COURSE-QA.md)。
-带「实测」的检查来自 [toy suite](../solutions/iap2026/toy-suite/README.md)，3 个种子的均值。
+带「实测」的检查默认来自 [toy suite](../solutions/iap2026/toy-suite/README.md)，3 个种子的均值；来自 [Lab 2](../solutions/iap2026/lab2-flow-score/README.md) 或 [Lab 3](../solutions/iap2026/lab3-dit-vae/README.md) 的会在该条写明。
 
 ## Euler 在常数速度下精确
 
@@ -37,7 +37,7 @@
 `L_CFM(θ) = L_FM(θ) + E||u(x|z) − u(x)||²`。第二项与 `θ` 无关。
 
 把 `u(x|z) − u_θ = (u(x|z) − u(x)) + (u(x) − u_θ)` 展开，交叉项对 `z|x` 取期望是 0，因为 `u(x) = E[u(x|z)|x]`。
-检查：5 峰 GMM 上，下界 19.56，训完的损失 19.64，对精确场的真实误差 0.113。损失几乎不动，误差降了约 20 倍。[Lab 2](../reports/lab2/lab2_report.pdf)
+检查：5 峰 GMM 上，下界 19.56，训完的损失 19.64，对精确场的真实误差 0.113。损失几乎不动，误差降了约 20 倍（[Lab 2](../reports/lab2/lab2_report.pdf)）。
 
 ## 高斯条件 score
 
@@ -63,7 +63,7 @@ Fokker–Planck 的扩散项是 `(σ²/2) Δp`。`p ∇ log p = ∇p`，所以 `
 ## CFG 不是倾斜采样
 
 `∇ log[p_t(x|y)^w p_t(x)^{1−w}] = w ∇log p_t(x|y) + (1−w) ∇log p_t(x)`，代入 `u=a_t x + b_t s` 就是 CFG 场。但 `p_t = p_1 * N`（卷积）与幂次不交换，`{p_t(x|y)^w p_t(x)^{1−w}}` 不是一个加噪过程的边际。
-检查：分量完全分离的 GMM 上，`p(x|0)^w p(x)^{1−w} ∝ p(x|0)`（近 `μ_0` 处 `p(x)≈p(x|0)/3`），标准差比应为 1；CFG ODE 的实测是 0.71（`w=3`）。
+检查：分量完全分离的 GMM 上，`p(x|0)^w p(x)^{1−w} ∝ p(x|0)`（近 `μ_0` 处 `p(x)≈p(x|0)/3`），标准差比应为 1；CFG ODE 的实测是 0.71（`w=3`，Lab 3 闭式场）。
 
 ## GMM 的精确条件速度
 

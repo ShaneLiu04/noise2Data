@@ -18,7 +18,7 @@
 python -m pytest -q solutions/iap2026/lab2-flow-score/tests   # 16 passed, ~9 s
 cd solutions/iap2026/lab2-flow-score
 python build_notebook.py                  # 生成并执行 notebook
-python run_experiments.py --workers 7     # 39 个任务 -> artifacts/raw/（--only coupling 只跑一组）
+python run_experiments.py --workers 7     # 全部 99 个任务 -> artifacts/raw/<family>/（--only coupling 只跑一组）
 python make_figures.py                    # PNG -> artifacts/figures/，PDF -> reports/lab2/figures/
 ```
 

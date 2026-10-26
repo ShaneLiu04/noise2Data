@@ -32,9 +32,10 @@
 
 - [x] `lab2` 包：三种 schedule、Gaussian / 线性路径、GMM 下精确的边际速度与 score、CFM / CSM（`β²` 加权）、minibatch OT、ODE / SDE 采样；16 个测试
 - [x] 官方 notebook 填空并执行（`lab_two_solution.ipynb`），修复 starter 的 `σ z₁z₂` 噪声 bug，单独训练的 score 网络与换算 score 对照精确 score
-- [x] 39 个实验任务、8 张图：损失分解、各 `t` 的 score 误差、SDE 的 `σ` 与噪声 schedule、乘积噪声 bug、schedule 与少步数、OT 耦合、记忆与泛化
+- [x] 前 39 个实验任务、8 张图：损失分解、各 `t` 的 score 误差、SDE 的 `σ` 与噪声 schedule、乘积噪声 bug、schedule 与少步数、OT 耦合、记忆与泛化
 - [x] [Lab 2 报告](reports/lab2/lab2_report.pdf)（含面试章节），综述同步补充
 - [x] 面试追问的三组实验（24 个任务）：一轮 reflow、宽度对记忆、按时间选择 score；写进报告、作品集故事 7–10 和题库 Q21–Q25
+- [x] N × 宽度网格（36 个任务）：超额记忆由 N/宽度 决定；Lab 2 共 99 个任务、12 张图
 
 ## Lab 3（[实现](solutions/iap2026/lab3-dit-vae/README.md)）
 
@@ -46,14 +47,14 @@
 
 ## 面试出口
 
-- [x] [作品集](interview/PORTFOLIO.md)：六个故事，每个包括 20 秒版、STAR、配图和「不能推出」
+- [x] [作品集](interview/PORTFOLIO.md)：十二个故事（toy suite 1–6、Lab 2 7–10、Lab 3 11–12），每个包括 20 秒版、STAR、配图和「不能推出」
 - [x] [白板编码](interview/CODING.md)、[系统设计](interview/SYSTEM-DESIGN.md)、[模拟面试](interview/MOCK.md)、[论文](interview/PAPERS.md)
 - [x] [公式卡](interview/FORMULAS.md)、[问答](interview/COURSE-QA.md)、[题库 Q1–Q35](interview/QUESTION-BANK.md)、[工程](interview/ENGINEERING.md)
 
 ## 还没做
 
 - [ ] Lab 3：小训练集记忆实验（`mem` 族）与完整的 MNIST guidance 区间扫描重跑取回；GPU 上完整执行 notebook
-- [ ] Lab 2：按 `t` 混合换算 score 与 CSM score；记忆转折点随网络宽度与维度的变化
+- [ ] Lab 2：两个 score 头联合训练、损失权重随 `t` 变化；记忆转折点在深度、参数量和数据维数上是否仍由同一个比例决定（宽度已测，见 N × 宽度网格）
 - [ ] 余弦 schedule 的优势在调整时间网格后是否还在
 - [ ] 128 步时 SDE 略差于 ODE 的原因（对 score 换算做消融）
 - [ ] 离散实验换成带注意力的后验网络

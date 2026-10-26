@@ -29,5 +29,5 @@ L5 没有配套 notebook。读完 L2 再读 L5，对照术语表最后一节的�
 
 ## 面试前一天
 
-根目录 README 的五句开口，加 [PORTFOLIO](../interview/PORTFOLIO.md) 里标明「还没有曲线」的那一段。
-不要用想象的 FID 填空。有了 `solutions/` 里的多种子结果，再把数字写回去。
+根目录 README 的五句开口，加 [PORTFOLIO](../interview/PORTFOLIO.md) 每个故事末尾的「不能推出」。
+只引用 `solutions/` 里有原始文件的数字，并说清出自哪一组实验：二维 toy、Lab 2 的 GMM，还是 Lab 3 的 MNIST。MNIST 上的 FD 用的是自己训练的分类器特征，不是 Inception FID，不要和论文里的 FID 直接比较。

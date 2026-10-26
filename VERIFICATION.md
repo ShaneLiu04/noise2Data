@@ -64,4 +64,5 @@
 | `python build_notebook.py --steps-scale 0.001` | 本地 CPU 冒烟执行：83 个单元，38 个代码单元全部执行，无报错，内嵌 8 张图，约 7.6 分钟；日志 `nb_build.log` |
 | `latexmk -xelatex` | `lab3_report.pdf` 32 页，无未定义的引用；`survey.pdf` 重编为 9 页 |
 | `scripts/run-all-tests.ps1` / `check-repo.ps1` | 81 个测试通过；仓库结构检查通过；Markdown 相对链接 0 个失效 |
+| 全库一致性核对（无服务器，本地） | 文中 Lab 3 数字逐项对照 `artifacts/raw/*.json`（η、patch、无位置编码、潜空间标准化、最近邻比）；更正了任务计数（Lab 2 为 99，CPU 共 445）、把二维上「η 不敏感」与 MNIST 结果分开、`w≥1.5` 的最近邻比改为 0.65–0.74、删去「MNIST 上不记忆」的断言、补全 Lab 3 复现命令（`--s-sweep`、`mem`、检查点路径）。重编 `lab2_report.pdf` 27 页、`lab3_report.pdf` 32 页、`survey.pdf` 9 页，无未定义的引用；81 个测试、`check_notes.py`、`check-repo.ps1`、链接扫描全部通过 |
 | 未完成 | GPU 实例在最后一波（`mem` 族与 `posthoc.py`）运行中失去连接：`posthoc.json`、小训练集记忆结果、GPU 上完整执行的 notebook 没有取回。报告只引用日志中已有的三个 guidance 区间数字，并在局限中写明 |

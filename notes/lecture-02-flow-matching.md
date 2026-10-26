@@ -5,7 +5,7 @@
 - 官方材料：[Lecture 02](../slides/iap2026/20260122_Lecture_02.pdf) ·
   [讲义 arXiv:2506.02070](https://arxiv.org/abs/2506.02070) ·
   [Lab 说明](../assignments/README.md)
-- 状态：初稿（公式与讲义的 Gaussian path、边缘化定理对齐；starter 见 Lab 2）
+- 状态：已核对（公式与讲义的 Gaussian path、边缘化定理对齐；starter 见 Lab 2）
 
 ## 摘要
 

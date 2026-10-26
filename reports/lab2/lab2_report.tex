@@ -50,7 +50,7 @@
 \maketitle
 
 \begin{abstract}
-本文完成 MIT 6.S184（IAP 2026）Lab 2 的全部编程题与问答题，并在课程要求之外做了 7 组共 63 个可复现的实验任务（每组 3 个随机种子）。实现上，我们给出 Gaussian 条件概率路径（三种 schedule）、线性条件路径、条件 flow matching（CFM）与条件 score matching（CSM）损失、由速度场换算 score 的公式、小批量最优传输（minibatch OT）耦合，以及 ODE/SDE 采样器；并利用「GMM 数据在 Gaussian 路径下的边际仍是 GMM」这一事实，写出精确的边际速度场与边际 score，作为评价网络的参照系。16 个单元测试把每个闭式结论变成断言。我们还发现并修复了 starter 中一个不报错的 bug：SDE 的扩散系数返回 $\sigma z$ 而非 $\sigma$，使每步噪声变成两个高斯的乘积 $\sigma z_1z_2$。主要结论如下。(1) CFM 损失等于一个与参数无关的下界加上真实误差：下界为 $19.56$，训练末损失为 $19.64$，真实误差 $0.113$ 只占损失的 $0.58\%$，分解的相对误差在 $0.51\%$ 以内；因此损失曲线「几乎不降」并不说明没学到东西。(2) 不加权的 score matching 小批量损失的变异系数为 $1.94$，按 $\beta_t^2$ 加权（等价于 $\epsilon$-prediction）后降为 $0.047$，score 的相对误差也从 $0.13$--$0.33$ 降到 $0.06$--$0.17$。(3) 由速度场换算出的 score 在 $t\le0.1$ 时比直接学的 score 准一个数量级（$t=0.01$ 时 $0.0035$），在 $t\to1$ 时反而更差（$0.44$）；我们给出了误差放大系数的解释。(4) SDE 采样时，学到的场在 $\sigma\approx0.5$--$1$ 时 MMD$^2$ 最低，$\sigma_t=\sigma\beta_t$ 比常数 $\sigma$ 更稳健（$\sigma=3$ 时 $0.0056$ 对 $0.0121$）；starter 的乘积噪声 bug 只在 5 步时可见（MMD$^2$ 翻倍），20 步以上被中心极限定理抹平，正因如此它是「静默」的。(5) 在 checkerboard 上，cosine schedule 在少步数时最好（1 步 sliced-W2 $1.75$，linear 为 $2.78$），我们用 $t=0$ 处的边际速度解析地解释了这一排序。(6) minibatch OT 把 CFM 损失从 $8.49$ 降到 $0.12$，轨迹直线度从 $1.062$ 变为 $1.00007$，1 步 Euler 的 sliced-W2 从 $2.74$ 降到 $0.119$，与两组独立真实样本之间的统计下限 $0.119$ 相同；代价是训练慢 19 倍。(7) 在有限训练集上，CFM 损失的精确最优解 100\% 记忆训练点；网络在 $N=16$ 时记忆 $92.7\%$，$N=1024$ 时与「新鲜样本」的基线 $0.467$ 无法区分。泛化来自网络与训练过程，而不是目标函数。针对三个面试追问，我们又做了 24 个任务：(8) 一轮 reflow 把高斯源的 1 步 sliced-W2 从 $2.69$ 降到 $0.150$，与该模型自己的 128 步（$0.148$）相同，但没有达到对真实数据做 OT 的 $0.119$；circles 源的 128 步距离从 $0.191$ 变到 $0.222$，轨迹直了，分布没有变好。(9) 固定 64 个训练点，隐藏层宽度从 16 增到 256，记忆比例从 $0.073$ 升到 $0.567$，而 sliced-W2 只随训练点的抽样变化、不随宽度变化。(10) SDE 全程使用由速度换算的 score 时 MMD$^2$ 为 $0.0104$，全程使用 $\beta_t^2$ 加权的 score 网络为 $0.0024$；只在 $t<0.25$ 使用换算 score 为 $0.0020$，与后者的差别落在 2000 个样本的噪声以内。(11) 在 $N\in\{16,\dots,1024\}\times$ 宽度 $\in\{16,64,256\}$ 的 36 任务网格上，超额记忆对 $N/\text{宽度}$ 作图后四条曲线重合：$N/\text{宽度}=1/16$ 时 $0.96$，$=1$ 时 $0.11$--$0.17$，$\ge4$ 时约为 0；记忆由容量与数据量之比决定，而不是宽度本身。每一节末尾总结了对应的面试要点，\cref{sec:interview} 把全部结论整理为推导速记、高频问答、追问链、白板代码与静默 bug 清单。
+本文完成 MIT 6.S184（IAP 2026）Lab 2 的全部编程题与问答题，并在课程要求之外做了 8 组共 99 个可复现的实验任务（每个设置 3 个随机种子）。实现上，我们给出 Gaussian 条件概率路径（三种 schedule）、线性条件路径、条件 flow matching（CFM）与条件 score matching（CSM）损失、由速度场换算 score 的公式、小批量最优传输（minibatch OT）耦合，以及 ODE/SDE 采样器；并利用「GMM 数据在 Gaussian 路径下的边际仍是 GMM」这一事实，写出精确的边际速度场与边际 score，作为评价网络的参照系。16 个单元测试把每个闭式结论变成断言。我们还发现并修复了 starter 中一个不报错的 bug：SDE 的扩散系数返回 $\sigma z$ 而非 $\sigma$，使每步噪声变成两个高斯的乘积 $\sigma z_1z_2$。主要结论如下。(1) CFM 损失等于一个与参数无关的下界加上真实误差：下界为 $19.56$，训练末损失为 $19.64$，真实误差 $0.113$ 只占损失的 $0.58\%$，分解的相对误差在 $0.51\%$ 以内；因此损失曲线「几乎不降」并不说明没学到东西。(2) 不加权的 score matching 小批量损失的变异系数为 $1.94$，按 $\beta_t^2$ 加权（等价于 $\epsilon$-prediction）后降为 $0.047$，score 的相对误差也从 $0.13$--$0.33$ 降到 $0.06$--$0.17$。(3) 由速度场换算出的 score 在 $t\le0.1$ 时比直接学的 score 准一个数量级（$t=0.01$ 时 $0.0035$），在 $t\to1$ 时反而更差（$0.44$）；我们给出了误差放大系数的解释。(4) SDE 采样时，学到的场在 $\sigma\approx0.5$--$1$ 时 MMD$^2$ 最低，$\sigma_t=\sigma\beta_t$ 比常数 $\sigma$ 更稳健（$\sigma=3$ 时 $0.0056$ 对 $0.0121$）；starter 的乘积噪声 bug 只在 5 步时可见（MMD$^2$ 翻倍），20 步以上被中心极限定理抹平，正因如此它是「静默」的。(5) 在 checkerboard 上，cosine schedule 在少步数时最好（1 步 sliced-W2 $1.75$，linear 为 $2.78$），我们用 $t=0$ 处的边际速度解析地解释了这一排序。(6) minibatch OT 把 CFM 损失从 $8.49$ 降到 $0.12$，轨迹直线度从 $1.062$ 变为 $1.00007$，1 步 Euler 的 sliced-W2 从 $2.74$ 降到 $0.119$，与两组独立真实样本之间的统计下限 $0.119$ 相同；代价是训练慢 19 倍。(7) 在有限训练集上，CFM 损失的精确最优解 100\% 记忆训练点；网络在 $N=16$ 时记忆 $92.7\%$，$N=1024$ 时与「新鲜样本」的基线 $0.467$ 无法区分。泛化来自网络与训练过程，而不是目标函数。针对三个面试追问，我们又做了 24 个任务：(8) 一轮 reflow 把高斯源的 1 步 sliced-W2 从 $2.69$ 降到 $0.150$，与该模型自己的 128 步（$0.148$）相同，但没有达到对真实数据做 OT 的 $0.119$；circles 源的 128 步距离从 $0.191$ 变到 $0.222$，轨迹直了，分布没有变好。(9) 固定 64 个训练点，隐藏层宽度从 16 增到 256，记忆比例从 $0.073$ 升到 $0.567$，而 sliced-W2 只随训练点的抽样变化、不随宽度变化。(10) SDE 全程使用由速度换算的 score 时 MMD$^2$ 为 $0.0104$，全程使用 $\beta_t^2$ 加权的 score 网络为 $0.0024$；只在 $t<0.25$ 使用换算 score 为 $0.0020$，与后者的差别落在 2000 个样本的噪声以内。(11) 在 $N\in\{16,\dots,1024\}\times$ 宽度 $\in\{16,64,256\}$ 的 36 任务网格上，超额记忆对 $N/\text{宽度}$ 作图后四条曲线重合：$N/\text{宽度}=1/16$ 时 $0.96$，$=1$ 时 $0.11$--$0.17$，$=4$ 时 $0.02$--$0.04$，$\ge16$ 时不超过 0；记忆由容量与数据量之比决定，而不是宽度本身。每一节末尾总结了对应的面试要点，\cref{sec:interview} 把全部结论整理为推导速记、高频问答、追问链、白板代码与静默 bug 清单。
 \end{abstract}
 
 \tableofcontents
@@ -158,7 +158,7 @@ $\sigma_t\equiv0$ 时退化为 probability-flow ODE。
   \item \texttt{lab2/core.py}：分布（\texttt{Gaussian}、\texttt{GaussianMixture}、\texttt{Checkerboard}、\texttt{Circles}、\texttt{FiniteSet}）；三种 schedule，其导数直接写出解析式；\texttt{GaussianPath}（条件采样、条件速度与 score、精确的边际速度与 score、\cref{eq:conv} 的换算）；\texttt{LinearPath}；MLP 场；CFM/CSM 损失（可选 $\beta_t^2$ 加权与 OT 耦合）；Euler/Heun ODE 采样器与 Euler--Maruyama SDE 采样器（可选 $\sigma_t=\sigma\beta_t$ 与「乘积噪声」以复现 starter bug）。
   \item \texttt{lab2/metrics.py}：RBF 核 MMD$^2$（无偏估计，可能为负）、sliced Wasserstein-2、模态占比 TV。
   \item \texttt{build\_notebook.py}：从只读的 starter 复制出 \texttt{lab\_two\_solution.ipynb}，填入实现、修复 bug、写入问答，并用 nbclient 执行。
-  \item \texttt{run\_experiments.py} 与 \texttt{make\_figures.py}：39 个任务、8 张图与 \texttt{artifacts/summary.json}。
+  \item \texttt{run\_experiments.py} 与 \texttt{make\_figures.py}：99 个任务、12 张图与 \texttt{artifacts/summary.json}。
 \end{itemize}
 
 \subsection{单元测试}
@@ -476,7 +476,7 @@ circles，一轮 reflow & 1.0005 & 0.0079 & 0.222 & 0.223 \\
 
 \begin{enumerate}[leftmargin=*,itemsep=1pt]
   \item \textbf{问题}（15 秒）：边际速度场和 score 不可解，flow/score matching 通过回归条件量来学习它们。我想弄清楚这套目标函数的下界、加权、参数化和耦合各起什么作用。
-  \item \textbf{做法}（30 秒）：在 GMM 上推出精确的边际场作为参照系，16 个测试保证实现正确；39 个实验任务，3 个种子；同时修复了 starter 中一个保持方差的噪声 bug。
+  \item \textbf{做法}（30 秒）：在 GMM 上推出精确的边际场作为参照系，16 个测试保证实现正确；99 个实验任务，3 个种子；同时修复了 starter 中一个保持方差的噪声 bug。
   \item \textbf{三个数字}（45 秒）：损失 $19.64$ 中只有 $0.113$ 是真实误差；$\beta_t^2$ 加权使损失的变异系数从 $1.94$ 降到 $0.047$；minibatch OT 使 1 步 Euler 的 sliced-W2 从 $2.74$ 降到噪声下限 $0.119$。
   \item \textbf{延伸}（30 秒）：CFM 在有限训练集上的最优解 100\% 记忆训练点，网络在 $N=1024$ 时不再记忆。泛化来自网络和训练过程，这也是近期关于扩散模型记忆的研究主题。
 \end{enumerate}
@@ -605,7 +605,7 @@ $\dot\beta_t$ 符号写反（$\beta_t$ 是递减的） & 样本向外发散，�
 
 \paragraph{与大规模模型的联系。}本文的现象在大规模模型中都有对应：$\beta_t^2$ 加权与 $\epsilon$-prediction（DDPM）、对 $t$ 的非均匀采样与损失权重（Stable Diffusion 3 的 logit-normal\cite{esser2024scaling}、min-SNR\cite{hang2023efficient}）、为少步数而做的路径拉直（Rectified Flow、InstaFlow\cite{liu2023flow,liu2024instaflow}、OT-CFM\cite{tong2024improving}），以及对训练数据记忆的担忧\cite{carlini2023extracting,somepalli2023diffusion}。
 
-\paragraph{局限。}(1) 所有实验在二维中进行。高维下 OT 的批内近似、MMD 的带宽与记忆的度量都会改变。(2) 网络较小（4 层 MLP），没有探索容量对记忆的影响。(3) MMD 与 sliced-W2 的统计噪声限制了对 128 步时细微差别的判断；我们在图中标出了噪声下限，没有对落在下限内的差异下结论。
+\paragraph{局限。}(1) 所有实验在二维中进行。高维下 OT 的批内近似、MMD 的带宽与记忆的度量都会改变。(2) 网络较小（4 层 MLP）。容量只用宽度度量：\cref{fig:nwidth} 中超额记忆由 $N/\text{宽度}$ 决定，但深度、参数量与训练步数是否给出同样的比例尚未测量。(3) MMD 与 sliced-W2 的统计噪声限制了对 128 步时细微差别的判断；我们在图中标出了噪声下限，没有对落在下限内的差异下结论。
 
 %=====================================================================
 \section{复现}

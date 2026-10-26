@@ -22,8 +22,11 @@ python gmm_experiments.py && python gmm_experiments.py --s-sweep     # CPU, ~3 m
 python run_experiments.py --job prep           # MNIST 缓存 + 评测分类器
 python run_experiments.py --family main cond patch scale eta --workers 9
 python run_experiments.py --family vae ldm --workers 8
+python run_experiments.py --family mem --workers 8     # 小训练集记忆（已实现，结果未取回）
 python posthoc.py && python build_notebook.py && python make_figures.py
 ```
+
+检查点写在 `checkpoints/`，不进 git；`posthoc.py` 需要 `checkpoints/main.pt`。`python run_experiments.py --list` 列出全部任务名。
 
 GPU：一张 RTX 6000D（85 GB），多个任务作为独立进程共享。所以表里的耗时只能横向比较。评测固定 5000 张样本（每类 500）与噪声种子；5000 张真实测试图的 FD 是 3.44，这是该样本量下的下限。
 
@@ -110,7 +113,7 @@ starter 配置：`p=4`、8 层、`d=256`、9.66M 参数、0.85 GFLOPs，2 万步
 
 - `w=1` 的 FD 只比真实数据下限 3.44 高 1.5。`w≥1` 时 FD 几乎是多样性的单调函数，与 GMM 上「CFG 收缩每个模态」一致。
 - 不用 EMA：`w=1` 的 FD 为 18.5（EMA 的 3.7 倍）；`w=3` 时 78 对 86，差距被 guidance 掩盖。比较模型要看 `w=1`。
-- 最近训练样本距离比从 `w=0` 的 1.12 降到 0.65–0.70。这个指标分不清「高密度区」和「复制」，直接检验需要小训练集实验。
+- 最近训练样本距离比从 `w=0` 的 1.12 降到 `w≥1.5` 的 0.65–0.74。这个指标分不清「高密度区」和「复制」，直接检验需要小训练集实验。
 
 ### 5. 采样步数与采样器
 

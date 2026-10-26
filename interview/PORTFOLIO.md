@@ -1,6 +1,6 @@
 # 作品集
 
-每条故事都是自己跑出来的实验：3 个种子，原始 JSON 在对应目录的 `artifacts/raw/`。故事 1–6 来自 [toy suite](../solutions/iap2026/toy-suite/README.md)，故事 7 起自 [Lab 2](../solutions/iap2026/lab2-flow-score/README.md)。格式是 20 秒结论、STAR 展开、一张图、一句「不能推出」。讲的时候要说清数字出自哪一组实验。
+每条故事都是自己跑出来的实验，原始 JSON 在对应目录的 `artifacts/raw/`。故事 1–6 来自 [toy suite](../solutions/iap2026/toy-suite/README.md)，故事 7–10 来自 [Lab 2](../solutions/iap2026/lab2-flow-score/README.md)，都是 3 个种子；故事 11–12 来自 [Lab 3](../solutions/iap2026/lab3-dit-vae/README.md)，故事 11 的 GMM 数字由闭式场算出（网络部分单种子），故事 12 的 MNIST VAE 是单种子。格式是 20 秒结论、STAR 展开、一张图、一句「不能推出」。讲的时候要说清数字出自哪一组实验。
 
 ## 故事 1 — 先证明仿真器，再看网络
 
@@ -40,7 +40,7 @@
 
 ![cfg](../solutions/iap2026/toy-suite/artifacts/figures/fig4_cfg_tradeoff.png)
 
-**不能推出：** 图像上的最优 `w` 是 1。图像评价看的是感知质量和文本对齐，而不是到 `p(x|y)` 的距离。SD3 等配置用 2 到 5，这里的实验解释了它们换掉的是什么：多样性。
+**不能推出：** 图像上的最优 `w` 是 1，也不能推出 `η` 在图像上不敏感。MNIST 上（[Lab 3](../solutions/iap2026/lab3-dit-vae/README.md)）按分类器 FD 确实是 `w=1` 最好（4.93，`w=3` 为 86），但 FD 只量分布，不量感知质量和文本对齐；SD3 等配置用 2 到 5，这里的实验解释了它们换掉的是什么：多样性。MNIST 上 `η` 也不再无关紧要：`w=1` 的 FD 在 `η≤0.2` 时为 9.2–9.5，`η=0.8` 时为 16.0。
 
 ## 故事 4 — 潜空间：质量提升来自维度，速度提升没有想象中大
 
@@ -53,7 +53,7 @@
 
 ![latent](../solutions/iap2026/toy-suite/artifacts/figures/fig5_latent_vs_ambient.png)
 
-**不能推出：** VAE 的具体数字。这里的编码器是 PCA，没有学出来的非线性。能讲的是方向：压缩丢掉的东西就是生成模型的上限，对应 VAE 的重建误差。
+**不能推出：** VAE 的具体数字。这里的编码器是 PCA，没有学出来的非线性。能讲的是方向：压缩丢掉的东西就是生成模型的上限，对应 VAE 的重建误差。学出来的 VAE 见故事 12：MNIST 上重建 FD 并不是生成 FD 的下限，潜变量的尺度比维数更先决定成败。
 
 ## 故事 5 — 离散并行解码的结构性代价
 

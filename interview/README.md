@@ -5,7 +5,7 @@
 | [PORTFOLIO.md](PORTFOLIO.md) | 讲自己的工作。十二个故事（1–6 来自 toy suite，7–10 来自 Lab 2，11–12 来自 Lab 3），每个有 20 秒结论、STAR、图和「不能推出」 |
 | [CODING.md](CODING.md) | 对方说「写一下」。训练、积分器、SDE、CFG、离散、SW2 的白板版 |
 | [SYSTEM-DESIGN.md](SYSTEM-DESIGN.md) | 推理成本、步数、CFG 两倍、潜空间、蒸馏 |
-| [MOCK.md](MOCK.md) | 三套计时模拟：算法、系统、研究 |
+| [MOCK.md](MOCK.md) | 三套计时排练。场面是预想的，回答里的数字都来自已跑实验 |
 | [FORMULAS.md](FORMULAS.md) | 可手推的公式，每条有口算检查，部分有实测值 |
 | [QUESTION-BANK.md](QUESTION-BANK.md) | Q1–Q35，每题附一句常见错答；Q13 起引用实测，Q26–Q35 来自 Lab 3（GMM 闭式 CFG、MNIST DiT / VAE / 潜空间） |
 | [COURSE-QA.md](COURSE-QA.md) | 六讲各一句话、一个公式、一个实测数字 |

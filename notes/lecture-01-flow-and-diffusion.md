@@ -5,7 +5,7 @@
 - 官方材料：[Lecture 01](../slides/iap2026/20260120_Lecture_01.pdf) ·
   [讲义 arXiv:2506.02070](https://arxiv.org/abs/2506.02070) ·
   [Lab 1 starter](../assignments/iap2026/starter/lab_one.ipynb)
-- 状态：初稿（依据幻灯片与讲义结构整理，恒等式由 `experiments/checks` 覆盖）
+- 状态：已核对（依据幻灯片与讲义结构整理，恒等式由 `experiments/checks` 覆盖）
 
 ## 摘要
 
