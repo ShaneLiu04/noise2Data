@@ -67,7 +67,19 @@
 
 这几篇课程没讲，仓库里也没有实验。面试中说明来源是论文。
 
-- Consistency Models（Song 等，2303.01469）：一步生成，自一致性蒸馏。
-- Progressive Distillation（Salimans, Ho，2202.00512）：每轮把步数减半。
 - EDM（Karras 等，2206.00364）：预条件和 Heun 采样器的设计空间。
 - Min-SNR / 时间加权：损失在 `t` 上的权重决定把容量花在哪一段。
+
+## CME 296 实验对应的论文
+
+这些在 [CME 296 实验](../solutions/cme296-labs/README.md)里有二维或 MNIST 上的小尺度复现，只能说明方向；面试时先讲论文的做法，再讲自己量到的数。
+
+- Consistency Models（Song 等，2303.01469）：从轨迹任一点预测终点。二维上 1 步 SW2 0.191，比直接蒸馏的 0.149 差，多步采样反而更差（8 步 0.250）。
+- Progressive Distillation（Salimans, Ho，2202.00512）：每轮把步数减半。1 步 0.162，教师前向约 1.1×10⁷ 次。
+- DPO / Diffusion-DPO（Rafailov 等，2305.18290；Wallace 等，2311.12908）：用偏好对替代 reward 模型。确定性偏好下没有有限最优，`β_DPO` 只调速度。
+- GRPO / Flow-GRPO（Shao 等，2402.03300；Liu 等，2505.05470）：组内相对优势，不要价值网络。KL 0 和 0.01 都发散，0.1 时 precision 0.778。
+- ReFL / DRaFT（Xu 等，2304.05977；Clark 等，2309.17400）：把可微 reward 的梯度直接传回采样链。不加正则 92% 出界。
+- REPA（Yu 等，2410.06940）：把 DiT 中间特征对齐到预训练编码器。MNIST 上同步数 FD 524 → 358。
+- DreamBooth（Ruiz 等，2208.12242）：先验保持损失。LoRA 也会遗忘，先验保持才防。
+- When and why VLMs behave like bags-of-words（Yuksekgonul 等，2210.01936）：CLIP 文本塔不懂词序。玩具 CLIP 上 100% 打平。
+- Video Diffusion Models、Latte（Ho 等，2204.03458；Ma 等，2401.03048）：时空注意力的分解方式。逐帧模型运动正确率 0。

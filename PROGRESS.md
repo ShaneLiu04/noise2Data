@@ -36,7 +36,8 @@
 - [x] [Lab 2 报告](reports/lab2/lab2_report.pdf)（含面试章节），综述同步补充
 - [x] 面试追问的三组实验（24 个任务）：一轮 reflow、宽度对记忆、按时间选择 score；写进报告、作品集故事 7–10 和题库 Q21–Q25
 - [x] N × 宽度、深度、训练步数：超额记忆同方向
-- [x] 训练时间 `t` 的分布（CME 296 第 6 讲，24 个任务）：logit-normal 的收益取决于训练预算，偏向一端时另一端变差，SW2 与 precision 分歧；Lab 2 共 207 个任务、15 张图
+- [x] 训练时间 `t` 的分布（CME 296 第 6 讲，24 个任务）：logit-normal 的收益取决于训练预算，偏向一端时另一端变差，SW2 与 precision 分歧；Lab 2 共 219 个任务、16 张图
+- [x] 采样时间网格（12 个任务）：logit-normal 分位点网格比均匀差 25–45%，SD3 shift `s=3` 最好，与 ln0 训练叠加 8 步 0.301 对 0.374
 
 ## Lab 3（[实现](solutions/iap2026/lab3-dit-vae/README.md)）
 
@@ -52,22 +53,23 @@
 - [x] 课表、幻灯片链接、记号对照。没有作业，期中和期末只做索引，不转载试卷
 - [x] 第 1–4 讲指向已有的 L1、L2、L3-A、L3-B、L4
 - [x] 第 5–8 讲：架构、训练生命周期、评测、视频与离散文本
-- [x] 第 6 讲的 logit-normal 时间采样：Lab 2 第 13 节的二维实验，写进报告、第 6 / 7 讲笔记和综述
+- [x] 第 6 讲的 logit-normal 时间采样与采样网格：Lab 2 第 13、14 节的二维实验，写进报告、第 6 / 7 讲笔记和综述
 - [x] 原创自测 [SELF-TEST](cme296/SELF-TEST.md)：两份 4×25 分的卷子，答案只用本仓库的数字
-- [ ] 偏好学习、图像蒸馏、CLIPScore、文本条件 DiT、视频没有在本仓库跑过
+- [x] [CME 296 实验](solutions/cme296-labs/README.md)：二维蒸馏五种方法、偏好微调（ReFL / DPO / GRPO）39 个任务；MNIST 上文本条件四种注入、玩具 CLIP 与 CLIPScore、REPA、LoRA 与先验保持、视频三种时空布局 23 个任务；10 个测试、8 张图、[18 页报告](reports/cme296-labs/cme296_labs_report.pdf)
+- [ ] CFG 蒸馏、学出来的 reward 模型、真实 CLIP / Inception FID、长视频；文本条件的参数量对齐与图像实验的多种子
 
 ## 面试出口
 
 - [x] [学习路线](CURRICULUM.md)：两门课合成九个模块，每个都有读、跑、记、讲和完成标准；三种时间安排、四类岗位
-- [x] [作品集](interview/PORTFOLIO.md)：十三个故事（toy suite 1–6、Lab 2 7–10 与 13、Lab 3 11–12），每个包括 20 秒版、STAR、配图和「不能推出」
+- [x] [作品集](interview/PORTFOLIO.md)：十四个故事（toy suite 1–6、Lab 2 7–10 与 13、Lab 3 11–12、CME 296 实验 14），每个包括 20 秒版、STAR、配图和「不能推出」
 - [x] [白板编码](interview/CODING.md)、[系统设计](interview/SYSTEM-DESIGN.md)、[模拟面试](interview/MOCK.md) A–D 四套、[论文](interview/PAPERS.md)
-- [x] [公式卡](interview/FORMULAS.md)、[问答](interview/COURSE-QA.md)、[题库 Q1–Q48](interview/QUESTION-BANK.md)、[工程](interview/ENGINEERING.md)
+- [x] [公式卡](interview/FORMULAS.md)、[问答](interview/COURSE-QA.md)、[题库 Q1–Q52](interview/QUESTION-BANK.md)、[工程](interview/ENGINEERING.md)
 
 ## 还没做
 
 - [ ] Lab 3：GPU 上以完整步数执行 notebook
 - [ ] Lab 2：两个 score 头联合训练、损失权重随 `t` 变化；图像上匹配参数量的深度对宽度还没做（二维上宽度、深度、步数已分开测）
-- [ ] 余弦 schedule 的优势在调整时间网格后是否还在；logit-normal 训练配上分位点采样网格是否还有收益
+- [ ] 余弦 schedule 的优势在调整时间网格后是否还在；采样网格在噪声端出误差的原因（按 `t` 量轨迹曲率）
 - [ ] 128 步时 SDE 略差于 ODE 的原因（对 score 换算做消融）
 - [ ] 离散实验换成带注意力的后验网络
 - [ ] Generator matching 作为 L2 与 L5 的共同语言，补一页对照

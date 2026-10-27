@@ -7,7 +7,7 @@
 | [SYSTEM-DESIGN.md](SYSTEM-DESIGN.md) | 推理成本、步数、CFG 两倍、潜空间、蒸馏 |
 | [MOCK.md](MOCK.md) | 四套计时排练：A 算法、B 系统、C 研究、D 多模态（CME 296 第 5–8 讲）。场面是预想的，回答里的数字都来自已跑实验 |
 | [FORMULAS.md](FORMULAS.md) | 可手推的公式，每条有口算检查，部分有实测值 |
-| [QUESTION-BANK.md](QUESTION-BANK.md) | Q1–Q48，每题附一句常见错答；Q13 起引用实测，Q26–Q35 来自 Lab 3，Q36–Q48 是 CME 296 追问（记号、`t` 分布、架构、评测、蒸馏、偏好、视频） |
+| [QUESTION-BANK.md](QUESTION-BANK.md) | Q1–Q52，每题附一句常见错答；Q13 起引用实测，Q26–Q35 来自 Lab 3，Q36–Q52 是 CME 296 追问（记号、`t` 分布与网格、架构、评测、蒸馏、偏好、REPA、LoRA、CLIPScore、视频） |
 | [COURSE-QA.md](COURSE-QA.md) | 6.S184 每讲和 CME 296 第 5–8 讲各一句话、一个公式或一个实测数字 |
 | [ENGINEERING.md](ENGINEERING.md) | 形状、`√h`、`1/2`、CFG 两次前向、编码器停梯度 |
 | [PAPERS.md](PAPERS.md) | 论文的 30 秒讲法和最可能的追问 |

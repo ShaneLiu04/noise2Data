@@ -67,4 +67,19 @@
 | 全库一致性核对（无服务器，本地） | 文中 Lab 3 数字逐项对照 `artifacts/raw/*.json`（η、patch、无位置编码、潜空间标准化、最近邻比）；更正了任务计数（Lab 2 为 99，CPU 共 445）、把二维上「η 不敏感」与 MNIST 结果分开、`w≥1.5` 的最近邻比改为 0.65–0.74、删去「MNIST 上不记忆」的断言、补全 Lab 3 复现命令（`--s-sweep`、`mem`、检查点路径）。重编 `lab2_report.pdf` 27 页、`lab3_report.pdf` 32 页、`survey.pdf` 9 页，无未定义的引用；81 个测试、`check_notes.py`、`check-repo.ps1`、链接扫描全部通过 |
 | 后续实验（RTX PRO 6000 Blackwell，208 核，2026-10-26） | Lab 1 `run_followups.py` 297 个任务。Lab 2 深度 48 个、步数 36 个。Lab 3：L6 记忆、完整 `posthoc.json`、记忆的第二个种子 8 个、EMA 衰减 4 个、小模型步数 8 个，全部 `[ok]`。GPU 任务合计 64 个（36 个主体 + 28 个后续）。重编后 Lab 1 仍为 26 页、Lab 2 仍为 28 页、Lab 3 为 36 页、综述仍为 9 页 |
 | CME 296 第 6 讲的时间分布实验（本机 CPU，8 核，2026-10-27） | Lab 2 `run_experiments.py --only tdist --workers 8`：24 个任务，128 秒，全部完成；均匀、8000 步一组与 `coupling_gauss_indep` 一致（1 步 SW2 2.74、直线度 1.062、末损失 8.49）。`make_figures.py fig_tdist` 只重画 fig15 并合并进 `summary.json`，其余键不变。`lab2_report.pdf` 重编为 29 页、`survey.pdf` 仍为 9 页，无未定义的引用。不需要 GPU，没有启动 AutoDL |
+| CME 296 第 6 讲的采样网格实验（本机 CPU，8 核，2026-10-27） | Lab 2 `run_experiments.py --only tgrid --workers 8`：12 个任务，全部完成。`make_figures.py fig_tgrid` 只重画 fig16。`lab2_report.pdf` 重编为 31 页 |
 | 未完成 | GPU 上以完整步数执行的 notebook 没有取回。图像上匹配参数量的深度对宽度没有做 |
+
+## CME 296 实验（2026-10-27，本地 CPU，8 核 32 GB）
+
+AutoDL 不可达，全部在本机 CPU 上跑，没有启动云实例。
+
+| 检查 | 结果 |
+| --- | --- |
+| `python -m pytest -q solutions/cme296-labs/tests` | 10 个测试通过 |
+| `python run_2d.py --workers 8` | 39 个任务（蒸馏 5 种 + 偏好 8 种，3 个种子），330 秒，无失败；日志 `artifacts/run_2d.log` |
+| `python run_image.py --workers 4 --threads 2` | 23 个任务，合计约 3 小时；8 个进程会 OOM（BrokenProcessPool），改为 4×2。文本与视频先以 4000 步训练，FD 约 900，判为欠训练，改为 1 万步、EMA 0.998 重跑（7942 秒），4000 步的结果移到 `artifacts/raw_4k/`，不引用。日志 `artifacts/run_image.log` |
+| 评测器 | Lab 3 分类器测试准确率 0.995；REPA 编码器单独训练（种子 1，准确率 0.994）；真实图像 FD 下限 26.9（REPA 设置）、半画布 FD 4.3（文本设置） |
+| `python make_figures.py` | 8 张图（PNG 和 PDF）以及 `artifacts/summary.json` |
+| `latexmk -xelatex cme296_labs_report.tex` | 18 页，无未定义的引用 |
+| 未完成 | 文本条件的参数量没有对齐（MM-DiT 参数约为其他的两倍）；文本、视频、LoRA 只有 1 个种子 |

@@ -29,6 +29,12 @@
 | III Evaluation | 要同时看美观和是否听提示；成对比较比绝对打分容易；Elo 考虑对手强度；FID 比的是特征分布；CLIPScore 会漏掉关系对调；MSE 会惩罚几个像素的平移；MLLM 评判先给证据再给分 | [lecture-07](lecture-07-evaluation.md) |
 | IV Frontiers | 开源文生图的共同骨架是 flow、MM-DiT、VAE 潜空间和强文本编码；视频多了时间和一致性；编辑可以用视觉语言模型选操作，而不是整张重画；离散文本里「噪声」是掩码，推理是预测、提交、再掩码 | [lecture-08](lecture-08-frontiers.md)、[L5](../notes/lecture-05-discrete-flow-matching.md) |
 
-期末第 II、III、IV 块在本仓库里没有对应的 GPU 实验。第 II 块的时间步分布有一个二维 CPU 实验（[Lab 2 第 13 节](../solutions/iap2026/lab2-flow-score/README.md)），第 III 块「单一指标会骗人」有同一实验里 SW2 0.331、precision 0.49 的例子。其余讲成机制，数字回到 Lab 1–3 已经跑过的那些。
+期末第 II、III、IV 块在本仓库里没有 GPU 规模的实验，但每块都有一个 CPU 小尺度实验，见 [solutions/cme296-labs](../solutions/cme296-labs/README.md)：
+
+- 第 II 块：时间步分布与时间网格（[Lab 2 第 13–14 节](../solutions/iap2026/lab2-flow-score/README.md)）、REPA、五种少步蒸馏、有精确目标的 ReFL / DPO / GRPO、LoRA 与先验保持。
+- 第 III 块：玩具 CLIP 的对调测试，以及 Lab 2 里 SW2 0.331、precision 0.49 的「单一指标会骗人」。
+- 第 IV 块：文本条件四种方式，以及帧间注意力对视频运动的影响。
+
+这些都是 1–2.5M 参数的模型，考试里引用时说清楚尺度。
 
 两份仿考试格式的原创自测在 [SELF-TEST.md](SELF-TEST.md)，答案只用本仓库的数字。

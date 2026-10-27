@@ -1,0 +1,1 @@
+{"zero_shot_ordered": 0.5544999837875366, "zero_shot_set": 0.9800000190734863, "swap_win": 0.0, "swap_tie": 1.0, "score_true": 91.30470275878906, "score_swapped": 91.04896545410156, "job": {"threads": 2, "family": "clip", "kind": "bow", "seed": 0, "name": "clip_bow"}, "wall_seconds": 996.8873633998446}

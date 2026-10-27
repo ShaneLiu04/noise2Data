@@ -1,0 +1,1 @@
+{"trainable": 13696, "acc9": 0.6119999885559082, "copy_ratio9": 0.9442281356895451, "div9": 1.026965022566886, "acc08": 0.2175000011920929, "fd08": 1260.7957768442197, "job": {"threads": 2, "family": "lora_ft", "mode": "lora", "rank": 1, "prior": false, "seed": 0, "name": "lora_lora1_prior0"}, "wall_seconds": 251.21863290015608}

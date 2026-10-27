@@ -1,0 +1,436 @@
+% !TEX program = xelatex
+\documentclass[11pt,a4paper,fontset=windows]{ctexart}
+
+\usepackage[margin=2.3cm]{geometry}
+\usepackage{amsmath,amssymb,mathtools,bm}
+\usepackage{graphicx,float,caption,subcaption}
+\usepackage{booktabs,multirow,makecell,array,tabularx}
+\usepackage{enumitem}
+\usepackage{xcolor}
+\usepackage[most]{tcolorbox}
+\usepackage{listings}
+\usepackage[colorlinks=true,linkcolor=blue!60!black,citecolor=green!40!black,urlcolor=blue!60!black]{hyperref}
+\usepackage[capitalise,nameinlink]{cleveref}
+\usepackage{cite}
+
+\crefname{figure}{图}{图}
+\crefname{table}{表}{表}
+\crefname{equation}{式}{式}
+\crefname{section}{第}{第}
+\crefformat{section}{第~#2#1#3~节}
+
+\newtcolorbox{takeaway}[1][]{colback=blue!3,colframe=blue!45!black,boxrule=0.5pt,arc=1.5pt,
+  left=4pt,right=4pt,top=3pt,bottom=3pt,fonttitle=\bfseries\small,title={面试要点 #1}}
+
+\lstset{basicstyle=\ttfamily\small,frame=single,framerule=0.3pt,rulecolor=\color{black!30},columns=fullflexible,
+  breaklines=true,showstringspaces=false}
+
+\newcommand{\E}{\mathbb{E}}
+\newcommand{\N}{\mathcal{N}}
+\newcommand{\KL}{\mathrm{KL}}
+\newcommand{\figdir}{figures}
+\emergencystretch=2em
+
+\title{\textbf{Stanford CME 296 后半门课的小尺度实验}\\[4pt]
+\large 少步蒸馏、偏好微调、文本条件、CLIPScore、REPA、LoRA 与视频}
+\author{ShaneLiu04\thanks{GitHub: \url{https://github.com/ShaneLiu04}。代码、原始指标与本报告源文件见仓库 \texttt{solutions/cme296-labs} 与 \texttt{reports/cme296-labs}。}}
+\date{2026 年 10 月}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Stanford CME 296 第 5--8 讲的少步蒸馏、偏好微调、文本条件、CLIPScore、REPA、LoRA / DreamBooth 与视频扩散，通常在大规模 GPU 集群上做。本文把每个主题压成一个在 8 核 CPU 上可以跑完的实验，保留它要回答的问题，并尽量造一个精确答案作为参照：二维上 KL 正则化 RLHF 的最优解 $p^*_\beta\propto p_{\text{data}}e^{r/\beta}$ 可以直接采样；词序盲、帧独立、LoRA 恒等初始化、DPO 在参考模型处等于 $\log 2$ 等结构性质写成 10 个单元测试。主要结论：(1) 五种少步方法的 1 步 sliced W2 都在 $0.149$--$0.191$，没有一个低于教师 128 步的 $0.149$；多步 consistency 采样 8 步比 2 步差。(2) 不加约束的 ReFL 与 GRPO 在几百步内把样本推出数据支撑（precision 从 $0.88$ 降到 $0.07$ 与 $0.001$）；ReFL 加 flow matching 正则后停在 $\beta=4$ 的精确目标上（SW2 $0.113$，噪声下限 $0.122$）；偏好确定时 DPO 的小 $\beta$ 没有有限最优解，$\beta=1$ 时 58\% 样本出界。(3) 双数字画布上，caption 词序正确率：bag-of-words $0.152$（与对调率 $0.141$ 相当）、concat 到 adaLN $0.587$、交叉注意力 $0.689$、MM-DiT $0.885$（参数量近两倍，未对齐）。(4) 词袋文本塔的玩具 CLIP 对每张图的对调 caption 打分完全相同，并给无序生成器 $73.3$ 分，顺序敏感的 CLIP 只给 $41.1$。(5) REPA 在同样 4000 步时把 FD 从 $524$ 降到 $358$（2 个种子），把编码器换成评测分类器本身结果相同（$365$），没有看到刷分。(6) 只用 16 张新概念图微调时，$r=1$ 的 LoRA 与全参数微调一样把旧类别准确率从 $0.90$ 打到 $0.22$；先验保持把它拉回 $0.85$--$0.88$，代价是新概念学得慢。(7) 逐帧视频模型的单帧 FD 最好（$293$ 对 $521$），运动正确率却是 $0$；joint 时空注意力运动正确率 $1.000$。所有模型只有 1--2.5M 参数，数字只说明方向与机制；每节末尾列出不能推出的结论。
+\end{abstract}
+
+\tableofcontents
+\newpage
+
+%=====================================================================
+\section{引言}
+%=====================================================================
+
+Stanford CME 296（Diffusion \& Large Vision Models）第 5--8 讲讲的是大模型的架构、训练生命周期、评测与前沿：MM-DiT 与文本条件、REPA、少步蒸馏、DPO 与 GRPO 这类后训练、LoRA 与 DreamBooth、CLIPScore 等评测指标，以及视频扩散。课程没有公开的编程作业。本仓库之前的笔记把这些主题都标成「只讲机制」，因为它们一般在几十亿参数、上千张 GPU 卡上做，没有办法照搬。
+
+本文的做法是把每个主题压缩成一个能在 8 核 CPU 上跑完的实验，但保留它要回答的那个问题。压缩的原则有两条。第一，\textbf{有精确答案的地方先造一个精确答案}：偏好微调用二维分布和线性 reward，此时 KL 正则化 RLHF 的最优解 $p^*\propto p_{\text{data}}e^{r/\beta}$ 可以直接采样，方法离目标有多远可以量出来，而不是只看 reward 涨没涨。第二，\textbf{能用构造证明的性质先写成测试}：bag-of-words 文本编码对词序不敏感、逐帧视频模型的帧之间互不影响、LoRA 初始化时与原模型完全相同、DPO 损失在参考模型处等于 $\log 2$，这些都在 10 个单元测试里断言。实验的结果因此分成两类：结构上必然的（测试保证）和需要量的（实验给出）。
+
+时间约定与 MIT 6.S184 一致：$t=0$ 为噪声，$t=1$ 为数据，线性路径 $x_t=t\,z+(1-t)\,\epsilon$，速度目标 $z-\epsilon$。SD3 与多数扩散论文的轴相反。
+
+\paragraph{能推出什么，不能推出什么。}这里的模型只有 1--2.5M 参数，图像是 MNIST 尺度，所有数字只能说明\emph{方向和机制}，不能说明大模型上收益的大小。每节末尾单独列出「不能推出」。
+
+%=====================================================================
+\section{实验设置}\label{sec:setup}
+%=====================================================================
+
+\paragraph{二维（\cref{sec:distill,sec:prefs}）。}数据是 MIT Lab 2 的 $4\times4$ checkerboard（$[-5,5]^2$ 上的 8 个黑格），源分布 $\N(0,I)$，独立耦合。教师是 4 层宽 100 的 MLP 速度场，batch 512 训练 8000 步，与 Lab 2 第 6 节相同；3 个种子各训一个教师。指标：sliced W2（与 4000 个真实样本，噪声下限 0.122）；precision，即样本落在黑格内的比例；黑格占用熵（8 个黑格上的占比熵，归一化到 $[0,1]$）。
+
+\paragraph{图像（\cref{sec:text,sec:clip,sec:repa,sec:lora,sec:video}）。}MNIST 补到 $32\times32$。所有生成模型都是 patch 为 8 的小 DiT（16--64 个 token，4--6 层，宽 128，adaLN-Zero），flow matching 训练，batch 128（视频 64），AdamW，学习率 $5\times10^{-4}$，32 步 Euler 采样。REPA 训练 4000 步、EMA 0.999；文本、视频与 LoRA 基座训练 10000 步、EMA 0.998（先跑的 4000 步版本远未收敛，结果存放在 \texttt{artifacts/raw\_4k/}，正文不使用）。评测用 MIT Lab 3 的 MNIST 分类器（测试准确率 99.5\%）：它的倒数第二层特征给出 Fréchet 距离（记作 FD，\emph{不是} Inception FID），它的预测给出条件准确率。每个图像任务 2 个线程，4 个任务并行。
+
+%=====================================================================
+\section{少步蒸馏}\label{sec:distill}
+%=====================================================================
+
+第 6 讲把少步生成列为后训练的一项：教师要 30--50 步，产品要 1--4 步。这里比较五种做法，学生都从教师权重或同样大小的 MLP 开始：
+\begin{itemize}[leftmargin=*,itemsep=1pt]
+  \item \textbf{direct}：采 50000 个噪声，用教师 128 步 Euler 求出终点，训练一步生成器 $G(x_0)=x_0+F(x_0)$ 回归终点；
+  \item \textbf{progressive}\cite{salimans2022progressive}：学生一步匹配教师两步，$128\to64\to\dots\to1$，每轮 1500 步；
+  \item \textbf{consistency distillation}\cite{song2023consistency}：$f(x,t)=x+(1-t)F(x,t)$ 保证 $f(x,1)=x$，让 $f(x_t,t)$ 匹配 EMA 网络在教师走一步后的 $f(x_{t+\Delta},t+\Delta)$，32 格网格；
+  \item \textbf{reflow}\cite{liu2023flow}：在教师的（噪声，终点）配对上重新做 flow matching，得到更直的场；
+  \item \textbf{reflow + direct}：在 reflow 场的配对上再做 direct，即 InstaFlow\cite{liu2024instaflow} 的两阶段。
+\end{itemize}
+除了与数据的 sliced W2 和 precision，还量了\emph{到教师终点的距离}：同一个噪声 $x_0$，学生的输出与教师 128 步输出的平均欧氏距离。它回答「学生是在模仿教师，还是另找了一个分布」。
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{\figdir/fig01_distill.pdf}
+\caption{五种少步方法，3 个种子的均值与标准差。左：与数据的 sliced W2，虚线是教师 128 步，点线是两组真实样本之间的下限。中：precision。右：同一噪声下到教师 128 步终点的距离。}
+\label{fig:distill}
+\end{figure}
+
+\begin{table}[t]
+\centering
+\caption{1 步生成的质量（3 个种子的均值）。教师 128 步：SW2 0.149，precision 0.878。}
+\label{tab:distill}
+\begin{tabular}{lccc}
+\toprule
+方法 & SW2 & precision & 到教师终点 \\
+\midrule
+教师 1 步 Euler & 2.746 & 0.627 & 3.688 \\
+direct & \textbf{0.149} & \textbf{0.871} & \textbf{0.041} \\
+progressive & 0.162 & 0.795 & 0.135 \\
+consistency & 0.191 & 0.799 & 0.203 \\
+reflow 后 1 步 Euler & 0.152 & 0.828 & 0.090 \\
+reflow + direct & 0.151 & 0.862 & 0.050 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{上限是教师。}\Cref{tab:distill}：所有方法的 1 步 SW2 都落在 0.149--0.191，没有一个低于教师自己 128 步的 0.149。蒸馏买的是速度，不是质量；学生最多复现教师的分布，包括教师的错误。
+
+\paragraph{二维上最朴素的 direct 最好，但它的代价藏在数据生成里。}direct 的 1 步 SW2 等于教师 128 步，到教师终点只有 0.041。代价是先用教师跑 $50000\times128=6.4\times10^6$ 次前向造配对；progressive 只用 $7\times1500\times512\times2\approx1.1\times10^7$ 次教师前向，但每轮的误差会累积（1 步时 precision 0.795）。二维上一步映射容易拟合，所以 direct 占优；图像上一步回归会产生模糊的均值，这正是 consistency、DMD、ADD 这些方法要解决的问题，这里测不到。
+
+\paragraph{多步 consistency 采样反而变差。}consistency 模型 1 步 0.191，2 步 0.182，8 步 0.250，到教师终点的距离从 0.20 涨到 4.5（\cref{fig:distill} 右）。多步采样每一步都重新加噪，所以样本与教师的对应关系被打乱是预期的；但 SW2 也变差，说明 $f$ 在中间时间上的误差在重复「跳到数据再加噪」时累积。实际系统中 consistency 模型通常只用 1--4 步，与这里一致。
+
+\paragraph{reflow 让 Euler 本身变好。}reflow 之后 1 步 Euler 就有 0.152，precision 0.828；再加 direct，precision 到 0.862。这与 Lab 2 第 8 节一轮 reflow 的结果（1 步 0.150）一致。
+
+\begin{takeaway}[（蒸馏）]
+「蒸馏上限是教师」：五种方法的 1 步 SW2 都在 0.149--0.191，教师 128 步是 0.149。选哪种方法取决于你能付多少教师前向、学生能不能一步拟合映射；consistency 多步采样会累积误差，8 步比 2 步差。
+\end{takeaway}
+
+\paragraph{不能推出。}二维的一步映射很容易，图像上 direct 回归的模糊问题不出现；没有对比 DMD、ADD 这类分布匹配或对抗方法；教师前向的计数只是粗略的预算比较。
+
+%=====================================================================
+\section{偏好微调：有精确答案的 RLHF}\label{sec:prefs}
+%=====================================================================
+
+\paragraph{为什么要一个精确目标。}第 6 讲讲了三类后训练：直接对可微 reward 反传（ReFL\cite{xu2023imagereward}、DRaFT\cite{clark2024directly}）、用偏好对的 Diffusion-DPO\cite{wallace2024diffusion,rafailov2023direct}、以及把采样过程当策略的强化学习（DDPO\cite{black2024training}、Flow-GRPO\cite{liu2025flowgrpo,shao2024deepseekmath}）。大模型上只能看 reward 曲线和人工打分，很难区分「对齐了」和「骗过了 reward」。二维上可以把问题写成闭式：KL 正则化的目标
+\[
+\max_p\ \E_{x\sim p}[r(x)]-\beta\,\KL(p\,\|\,p_{\text{data}})
+\]
+的最优解是 $p^*_\beta\propto p_{\text{data}}\,e^{r/\beta}$。取 $r(x)=(x_1+x_2)/5$，在数据支撑内它把质量推向右上角；在支撑外它\emph{继续增长}，所以是可以被骗的 reward。$p^*_\beta$ 用 40 万个数据样本做重要性重采样得到。$\beta$ 从 4 降到 0.25 时，目标的平均 reward 从 0.21 升到 1.61，黑格占用熵从 0.99 降到 0.12，precision 始终是 1：\emph{正确}的对齐会降低多样性，但不会离开数据。
+
+\paragraph{方法。}参考模型是 \cref{sec:distill} 的教师（precision 0.878）。
+\begin{itemize}[leftmargin=*,itemsep=1pt]
+  \item \textbf{ReFL}：对 8 步 Euler 的输出求 $-r$，反传穿过整个采样器，400 步；\textbf{ReFL + CFM}：再加权重 1 的 flow matching 损失作正则。
+  \item \textbf{Diffusion-DPO}：参考模型生成 2 万对样本，reward 高者为胜。损失为 $-\log\sigma\big(-\beta[(e_\theta(x_w)-e_{\text{ref}}(x_w))-(e_\theta(x_l)-e_{\text{ref}}(x_l))]\big)$，$e$ 是同一 $t$、同一噪声下的 flow matching 误差；$\beta\in\{1,10,100\}$，1500 步。
+  \item \textbf{Flow-GRPO}：把 ODE 改写成边际不变的 SDE，$\sigma_t=0.7\sqrt{1-t}$，10 步；每轮 256 条轨迹为一组，按组归一化 reward 得到优势，PPO 截断 0.2\cite{schulman2017proximal}，对参考模型逐步加高斯 KL，系数 $\in\{0,0.01,0.1\}$，200 轮。
+\end{itemize}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{\figdir/fig02_prefs_frontier.pdf}
+\caption{reward 与真实性、多样性的权衡。每条线是一种方法的训练过程（3 个种子的均值，点是评估时刻），黑星是精确的 KL 最优目标 $p^*_\beta$。reward 超过 2.6 的部分用箭头截断。}
+\label{fig:prefs}
+\end{figure}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{\figdir/fig03_prefs_samples.pdf}
+\caption{训练结束时的样本（种子 0）。灰色方块是数据的黑格；超出 $[-7,7]^2$ 的点画在边界上，用叉号标记。}
+\label{fig:prefs-samples}
+\end{figure}
+
+\begin{table}[t]
+\centering
+\caption{训练结束时的指标（3 个种子的均值）。最后一列是到 5 个目标 $p^*_\beta$ 中最近一个的 sliced W2（括号里是那个 $\beta$），噪声下限 0.122。}
+\label{tab:prefs}
+\begin{tabular}{lccccc}
+\toprule
+方法 & reward & precision & 熵 & 出界 & 最近目标的 SW2 \\
+\midrule
+参考模型 & 0.00 & 0.878 & 0.998 & 0.015 & 0.57（$\beta=4$） \\
+ReFL & $5\times10^6$ & 0.065 & 0.437 & 0.922 & 发散 \\
+ReFL + CFM & 0.21 & 0.879 & 0.986 & 0.016 & \textbf{0.113}（$\beta=4$） \\
+DPO $\beta=1$ & 1.59 & 0.340 & 0.052 & 0.582 & 0.908（$\beta=0.25$） \\
+DPO $\beta=10$ & 0.12 & 0.871 & 0.995 & 0.016 & 0.274（$\beta=4$） \\
+DPO $\beta=100$ & 0.02 & 0.877 & 0.998 & 0.015 & 0.496（$\beta=4$） \\
+GRPO KL$=0$ & 7.72 & 0.001 & 0.144 & 0.999 & 发散 \\
+GRPO KL$=0.01$ & 3.64 & 0.000 & 0.000 & 0.999 & 发散 \\
+GRPO KL$=0.1$ & 1.24 & 0.778 & 0.574 & 0.131 & 0.300（$\beta=0.5$） \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{没有约束的优化一定会骗 reward。}ReFL 和不加 KL 的 GRPO 都在 200--400 步内把样本推出数据支撑：ReFL 的平均 reward 到 $5\times10^6$，样本跑到无穷远；GRPO KL=0 的 99.9\% 样本出界。KL=0.01 也不够，只是慢一点。这就是 reward hacking\cite{gao2023scaling}：reward 一直涨，precision 从 0.88 掉到 0。
+
+\paragraph{正则强度决定停在哪一个 $\beta$。}ReFL 加权重 1 的 CFM 正则后，reward 停在 0.206，与 $\beta=4$ 的目标（0.2085）几乎相同，到该目标的 SW2 从参考模型的 0.57 降到 0.113，落在噪声下限内。DPO $\beta=10$ 也停在 $\beta=4$ 附近（0.274），$\beta=100$ 几乎不动。GRPO KL=0.1 走得最远且仍在支撑上：reward 1.24，与 $\beta=0.5$ 目标（1.22）的 SW2 为 0.30，但 13\% 的样本出界，precision 0.78 而不是 1。\Cref{fig:prefs} 右图显示，几条稳定的曲线的熵都沿着目标的熵曲线下降：多样性下降本身是对齐的正常结果，不是 bug。
+
+\paragraph{DPO 的 $\beta$ 不是可以随便调小的。}DPO $\beta=1$ 的熵曲线几乎贴着目标走（\cref{fig:prefs} 右），precision 却一路掉到 0.34，58\% 的样本出界。原因是这里的偏好是\emph{确定的}：reward 高者总是赢，对应 Bradley--Terry 模型里 reward 尺度为无穷大，DPO 的最优解不存在有限的不动点，损失只能靠把胜负样本的似然差拉得无限大来降低。实际数据里偏好有噪声，问题会缓和，但「$\beta$ 小 = 对齐更强」只在早停的意义下成立。
+
+\paragraph{GRPO 的 KL 是轨迹上的，不是边际上的。}KL=0.1 的 GRPO 在 200 轮时还没收敛（reward 仍在涨），而且它的 KL 是对每个 SDE 步的高斯转移计算的，与 $\KL(p\|p_{\text{data}})$ 不是同一个量；所以不能把系数 0.1 换算成某个 $\beta$。能说的是：它比 ReFL 和 DPO 更快拿到高 reward，代价是 13\% 的样本出界。
+
+\begin{takeaway}[（偏好微调）]
+「RLHF 的目标是 $p_{\text{ref}}e^{r/\beta}$，不是 $\max r$」。在二维上可以精确采样这个目标：ReFL + CFM 正则停在 $\beta=4$ 的目标上（SW2 0.113，噪声下限 0.122）；不加约束的 ReFL 和 GRPO 在几百步内把样本推出数据支撑。DPO 的偏好如果是确定的，$\beta$ 小时没有有限最优解，只能靠早停。
+\end{takeaway}
+
+\paragraph{不能推出。}reward 是手写的线性函数，不是学出来的 reward 模型；二维没有 prompt，GRPO 只有一个组；GRPO 的 KL 系数与 $\beta$ 的换算没有推导；各方法的步数和学习率没有做到算力对齐，所以不比较「哪种方法最好」，只比较「约束与否」。
+
+%=====================================================================
+\section{文本条件：词序从哪里进入模型}\label{sec:text}
+%=====================================================================
+
+第 5 讲的论点是：adaLN 对一层里所有 token 用同一组调制，提示里「什么在哪里」这种空间关系需要交叉注意力或联合注意力（MM-DiT）。最小的可测版本是：画布 $32\times64$，左右各一个 MNIST 数字，caption 是两个 token（左数字，右数字）。「37」和「73」用的是同一组词，只有词序不同。四种把 caption 送进 DiT 的方式（4 层、宽 128、patch 8、32 个图像 token）：
+\begin{itemize}[leftmargin=*,itemsep=1pt]
+  \item \textbf{bag-of-words}：两个 token 嵌入取平均后加到 adaLN 的条件向量上。词序在进入模型前就丢了，测试里断言了「37」和「73」的输出完全相同。
+  \item \textbf{concat}：两个嵌入拼接后过 MLP，再加到 adaLN。保留词序，但仍是一个全局向量。
+  \item \textbf{cross-attention}：每块里图像 token 查询带位置编码的文本 token，输出层零初始化（SD 1.x、PixArt 的做法）。
+  \item \textbf{joint attention}：MM-DiT\cite{esser2024scaling}，文本和图像 token 拼在一起做一次注意力，两种模态各有自己的调制、投影和 MLP。
+\end{itemize}
+训练 10000 步、batch 128（训练 4000 步时四种都远未收敛，左右半边的 FD 约 900，没有使用那组结果）。生成 2000 张图，caption 均匀随机；把画布切成左右两半分别用 MNIST 分类器识别。只在 $a\ne b$ 的样本上统计：\emph{顺序正确}（左是 $a$、右是 $b$），\emph{集合正确}（两个数字都对，不管顺序），\emph{对调}（左是 $b$、右是 $a$）。
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{\figdir/fig04_text.pdf}
+\caption{四种文本条件方式。左：$a\ne b$ 时的三个比例。右：每种方式对同一对 caption（上行）和对调后的 caption（下行）生成的样本，噪声相同。bag-of-words 的上下两行是同一个条件，所以它只能随机决定左右。}
+\label{fig:text}
+\end{figure}
+
+\begin{table}[t]
+\centering
+\caption{文本条件的结果（训练 10000 步，1 个种子，2000 张样本）。FD 是左右两半合并后与 MNIST 训练集的 Fréchet 距离，真实画布为 4.3。}
+\label{tab:text}
+\begin{tabular}{lcccccc}
+\toprule
+方式 & 参数量 & 顺序正确 & 集合正确 & 对调 & FD（半边） & 训练时间 \\
+\midrule
+bag-of-words & 1.28M & 0.152 & 0.293 & 0.141 & 202 & 3271 s \\
+concat 到 adaLN & 1.33M & 0.587 & 0.592 & 0.005 & 151 & 3029 s \\
+cross-attention & 1.54M & 0.689 & 0.692 & 0.002 & 130 & 4121 s \\
+joint attention & 2.46M & \textbf{0.885} & \textbf{0.885} & 0.000 & \textbf{76} & 3941 s \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{无序编码只能猜左右。}bag-of-words 的「顺序正确」0.152 与「对调」0.141 几乎相等，加起来就是集合正确的 0.293：它画出了正确的两个数字，但左右是一半对一半。这是结构上必然的（测试断言了条件相同），实验只是把它量出来。其余三种的对调率都不超过 0.5\%，一旦词序进入模型，模型就不会把左右搞反；剩下的错误是数字本身没画对，顺序正确和集合正确几乎相同。
+
+\paragraph{注意力胜过全局向量，联合注意力最好。}只要保留词序，全局向量（concat）已经有 0.587；交叉注意力到 0.689，联合注意力到 0.885，半边 FD 从 151 降到 76。排序与第 5 讲的论点一致：位置相关的条件让每个图像 token 自己去读文本。
+
+\paragraph{但这个比较有一个混淆。}联合注意力为文本 token 配了一整套独立的权重，参数量 2.46M，接近其他三种的两倍。所以它多出来的 0.2 不能全部归功于「联合」；严格的对照应当把宽度调到参数量相同。交叉注意力（1.54M）比 concat（1.33M）只多 16\% 参数，它的优势更能说明问题。另外只跑了 1 个种子；4000 步那组的两个种子之间，集合正确率的差别在 0.01 以内，但那时模型还没学会。
+
+\begin{takeaway}[（文本条件）]
+「adaLN 是全局的，空间关系要靠注意力」：在「左数字、右数字」的 caption 上，无序编码的顺序正确率只有 0.152（等于对调率 0.141），全局 concat 0.587，交叉注意力 0.689，MM-DiT 0.885。注意 MM-DiT 的参数量是其他的近两倍。
+\end{takeaway}
+
+\paragraph{不能推出。}caption 只有两个 token、词表 10 个，没有语言模型文本编码器；没有做参数量对齐；1 个种子。
+
+%=====================================================================
+\section{CLIPScore：评审本身对词序是瞎的}\label{sec:clip}
+%=====================================================================
+
+第 7 讲指出，CLIPScore\cite{hessel2021clipscore} 是图文嵌入的全局对齐，分不清「熊在读书」和「书在读熊」；Yuksekgonul 等人\cite{yuksekgonul2023when}在真实的 CLIP 上测到它们的行为像词袋。这里用同一个双数字画布训练两个玩具 CLIP\cite{radford2021learning}（图像塔是小 CNN，InfoNCE 损失，2500 步、batch 256），唯一的差别是文本塔：一个对 token 嵌入取平均（bag-of-words），一个拼接后过 MLP（顺序敏感）。CLIPScore 取 $100\cdot\max(\cos,0)$。
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{\figdir/fig05_clipscore.pdf}
+\caption{左：两个玩具 CLIP 在真实测试画布上的分数，正确 caption 与对调 caption。右：用两个 CLIP 给 \cref{sec:text} 的生成样本打分，正确 caption 得分高于对调 caption 的比例（$a\ne b$）。bag-of-words CLIP 对每一张图都打平。}
+\label{fig:clip}
+\end{figure}
+
+\paragraph{在真实图上。}bag-of-words CLIP 对正确 caption 打 91.3，对调后 91.0：在所有 $a\ne b$ 的图上，两种 caption 的分数完全相同（差距来自 $a=b$ 的样本被计入均值）。它的 100 类 zero-shot 分类「集合正确」0.98、「顺序正确」0.55，后者正好是 $0.9\times0.5+0.1$，即 $a\ne b$ 时左右靠猜。顺序敏感的 CLIP 对调后只有 1.5 分，zero-shot 顺序正确 0.98。
+
+\paragraph{用它评生成模型。}\Cref{fig:clip} 右：用顺序敏感的 CLIP 判断，bag-of-words 生成器只有 49\% 的图「更像正确 caption」，即随机；concat、交叉注意力、联合注意力分别是 96\%、98\%、100\%。用 bag-of-words CLIP 判断，四个生成器都是 0\%（全部打平），完全看不出差别。更糟的是平均分：bag-of-words CLIP 给 bag-of-words 生成器打 73.3，顺序敏感 CLIP 只给 41.1。一个对词序瞎的评审会把一个对词序瞎的模型评得相当不错。
+
+\begin{takeaway}[（CLIPScore）]
+「指标的不变性就是它的盲区」：如果评审的文本编码对词序不变，它就不可能惩罚把左右画反的模型。玩具实验里 bag-of-words CLIP 对每一张图的「37」和「73」都打平，而且给无序生成器 73.3 分，顺序敏感的 CLIP 只给 41.1。面试时的结论：组合关系要用专门的探针（对调 caption、拆成可核对的命题）单独测。
+\end{takeaway}
+
+\paragraph{不能推出。}这是两个人造的极端，真实 CLIP 介于两者之间；没有测 PickScore、ImageReward 这类偏好模型。
+
+%=====================================================================
+\section{REPA：把 DiT 的中间层对齐到一个视觉编码器}\label{sec:repa}
+%=====================================================================
+
+REPA\cite{yu2025repa} 在 flow matching 损失之外加一项：取 DiT 第 $k$ 层的 token $h$，经可训练的 MLP 投影 $\phi$，与一个冻结的视觉编码器对\emph{干净图} $z$ 的 patch 特征 $y$ 求余弦相似度，
+\[
+\mathcal L=\mathcal L_{\text{FM}}-\lambda\,\frac1N\sum_{n}\cos\big(\phi(h_n),\,y_n\big).
+\]
+论文用 DINOv2 对齐 SiT-XL 的第 8 层，训练快了十几倍。这里的缩小版：DiT 6 层、patch 8（16 个 token）、类别条件（label dropout 0.1），对齐第 2 层；编码器是另训的一个 MNIST 分类器（种子 1，测试准确率 99.4\%），取最后一个池化层之后的 $4\times4\times128$ 特征图，正好每个 patch 一个 128 维向量。$\lambda\in\{0,0.5\}$，各 2 个种子，训练 4000 步，在 1000、2000、4000 步时用 EMA 权重各生成 2000 张图评估。
+
+为了检查「对齐的是评测器自己」会不会刷分，另加一组：编码器换成评测用的分类器本身（Goodhart 对照）。
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{\figdir/fig06_repa.pdf}
+\caption{REPA 对训练速度的影响。灰：不对齐；蓝：对齐独立训练的编码器（2 个种子，误差棒几乎看不见）；红：对齐评测分类器本身。点线是 2000 张真实测试图的 FD（26.9）。}
+\label{fig:repa}
+\end{figure}
+
+\begin{table}[t]
+\centering
+\caption{训练 4000 步时的指标（EMA 权重，2000 张样本）。括号内是两个种子各自的值。}
+\label{tab:repa}
+\begin{tabular}{lccc}
+\toprule
+设置 & FD & 条件准确率 & 训练时间 \\
+\midrule
+不对齐（$\lambda=0$） & 524（535 / 514） & 0.669 & 1420 s \\
+对齐独立编码器（$\lambda=0.5$） & \textbf{358}（361 / 356） & \textbf{0.799} & 1729 s \\
+对齐评测分类器（$\lambda=0.5$，1 个种子） & 365 & 0.800 & 1663 s \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{同样的步数，FD 低三分之一。}\Cref{tab:repa}：4000 步时 FD 从 524 降到 358，条件准确率从 0.67 升到 0.80，两个种子的差距（各 20 和 5）远小于组间差距（166）。1000 步时差异还很小（2294 对 2186），说明收益出现在模型开始成形的阶段。类内多样性两组都在 1.0 附近，REPA 没有用多样性换准确率。按挂钟时间算收益要打折：编码器前向和投影使每步慢 22\%。
+
+\paragraph{没有看到 Goodhart 效应。}对齐评测分类器本身的结果（FD 365，准确率 0.800）与对齐独立编码器（358，0.799）相同。可能的原因是对齐的是第 2 层的 patch 特征，而 FD 用的是分类器倒数第二层的全局特征；把模型推向「分类器喜欢的表示」并没有直接优化那个统计量。这个阴性结果仍然值得写下来：它说明在这个设置下，REPA 的收益不是因为编码器和评测器相同而产生的假象。
+
+\paragraph{这些模型远没有收敛。}FD 358 离 26.9 的下限还很远：在 CPU 上只训到 4000 步，测的是\emph{训练早期的速度}，这正是 REPA 论文的主要主张。训练充分后两组是否收敛到同一个 FD，这里没有测。
+
+\begin{takeaway}[（REPA）]
+「REPA 是表示学习的捷径，不是蒸馏」：对齐的目标是冻结编码器对干净图的特征，不是教师的输出。MNIST 小 DiT 上，同样 4000 步 FD 从 524 降到 358（2 个种子），每步慢 22\%；把编码器换成评测分类器本身，结果不变（365），所以这里的收益不是刷评测器。
+\end{takeaway}
+
+\paragraph{不能推出。}编码器是在同一个数据集上有监督训练的分类器，不是 DINOv2 这样的自监督编码器；只试了一个层和一个 $\lambda$；模型未收敛，不能推出最终质量的差异。
+
+%=====================================================================
+\section{LoRA 与 DreamBooth：学会新概念，代价是什么}\label{sec:lora}
+%=====================================================================
+
+DreamBooth\cite{ruiz2023dreambooth} 用几张主体照片微调整个模型，并用「类别先验保持」（prior preservation）防止模型忘掉原来会画的东西；LoRA\cite{hu2022lora} 只训练低秩增量 $W+\frac{\alpha}{r}BA$，$B$ 零初始化，所以开始时与原模型完全相同（测试断言）。第 6 讲把两者放在「微调」一节。缩小版：
+\begin{itemize}[leftmargin=*,itemsep=1pt]
+  \item \textbf{基座}：类别条件 DiT（6 层、宽 128、patch 8），只在数字 0--8 上训练 10000 步。标签 9 的嵌入从未被训练，基座画 9 的准确率只有 0.038。
+  \item \textbf{主体}：训练集里固定的 16 张「9」，相当于 DreamBooth 的几张照片；标签 9 相当于稀有 token。
+  \item \textbf{微调}：800 步、batch 64。全参数（学习率 $10^{-4}$）、LoRA $r=4$ 和 $r=1$（作用于注意力的 qkv、输出和 MLP 的两层，学习率 $10^{-3}$；标签嵌入也可训练）。每种都分「无先验」（64 张主体图）和「有先验」（32 张主体图 + 32 张基座自己生成的 0--8，先验集 4000 张，微调前一次生成）。
+\end{itemize}
+指标：生成 500 张 9 的准确率；\emph{复制度}，即生成的 9 到 16 张主体图的最近像素距离的中位数，除以真实测试集里的 9 到这 16 张图的同一距离，小于 1 说明在背主体图；生成 0--8 的条件准确率和 FD（相对 0--8 训练集），衡量遗忘。
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{\figdir/fig07_lora.pdf}
+\caption{DreamBooth 式微调：学会新概念（左一）、复制主体图（左二，点线为 1）、遗忘旧类别（右二、右一）。斜线为有先验保持；左一柱上标注可训练参数量。}
+\label{fig:lora}
+\end{figure}
+
+\begin{table}[t]
+\centering
+\caption{微调结果（1 个种子）。基座在 0--8 上的准确率 0.901、FD 119。}
+\label{tab:lora}
+\begin{tabular}{lrcccc}
+\toprule
+设置 & 可训练参数 & 9 的准确率 & 复制度 & 0--8 准确率 & 0--8 FD \\
+\midrule
+全参数 & 1{,}908{,}763 & \textbf{0.956} & 0.607 & 0.217 & 1409 \\
+全参数 + 先验 & 1{,}908{,}763 & 0.902 & 0.755 & \textbf{0.882} & 234 \\
+LoRA $r=4$ & 50{,}560 & 0.822 & 0.817 & 0.150 & 1699 \\
+LoRA $r=4$ + 先验 & 50{,}560 & 0.646 & 0.946 & 0.854 & 237 \\
+LoRA $r=1$ & 13{,}696 & 0.612 & 0.944 & 0.218 & 1261 \\
+LoRA $r=1$ + 先验 & 13{,}696 & 0.344 & 1.068 & 0.865 & \textbf{208} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{LoRA 不防遗忘。}这是最反直觉的一条。没有先验保持时，\emph{连 $r=1$、只有 0.7\% 参数的 LoRA} 也把 0--8 的准确率从 0.90 打到 0.22，FD 从 119 涨到 1261，和全参数微调（0.22、1409）一样糟。原因是低秩增量加在所有类别共用的权重上：只用「9」训练时，最省事的解是让网络无论条件是什么都画 9，这只需要很小的秩。「LoRA 参数少，所以不会忘」是错的；参数少限制的是能学多少，不是学到的东西作用在哪里。
+
+\paragraph{先验保持解决遗忘，代价是学得慢。}加上先验后，所有设置的 0--8 准确率都回到 0.85--0.88，FD 回到 208--237（基座 119）。代价是新概念学得慢：LoRA $r=4$ 的 9 准确率从 0.82 降到 0.65，$r=1$ 从 0.61 降到 0.34；全参数几乎不受影响（0.96 到 0.90）。
+
+\paragraph{容量越大，越会背主体图。}复制度按全参数 0.61、LoRA $r=4$ 0.82、$r=1$ 0.94 递增（越小越像背图），先验又把每一种往 1 推。16 张图、800 步，全参数模型生成的 9 到主体图的距离只有真实 9 的六成，这是 DreamBooth 过拟合的小尺度版本。$r=1$ + 先验的复制度 1.07，基本不背图，但也只有 34\% 的样本被认成 9。
+
+\begin{takeaway}[（LoRA / DreamBooth）]
+「LoRA 省的是显存和存储，不是遗忘」：只用新概念的 16 张图微调时，$r=1$ 的 LoRA（1.4 万参数）和全参数微调一样把旧类别的准确率从 0.90 打到 0.22。防遗忘靠的是先验保持（回到 0.85--0.88）；代价是新概念学得慢（$r=4$：0.82 到 0.65）。全参数更会背主体图（复制度 0.61）。
+\end{takeaway}
+
+\paragraph{不能推出。}只有 1 个种子；学习率和步数没有对每种设置单独调，LoRA 的学习率是全参数的 10 倍；基座没见过 9，和 DreamBooth 中「稀有 token 绑一个已知类别里的具体主体」不完全相同。
+
+%=====================================================================
+\section{视频：帧之间要不要互相看}\label{sec:video}
+%=====================================================================
+
+第 8 讲：视频多了时间维，模型要在帧之间保持身份和运动，计算随帧数上涨。常见的三种注意力布局\cite{ho2022video,ma2024latte}：所有帧的 token 一起做注意力（joint），空间和时间注意力交替（factorized），以及只在帧内做注意力（frame，等于逐帧生成图像，再靠共同的条件对齐）。缩小版：4 帧、$32\times32$，一个 MNIST 数字每帧沿四个方向之一移动 2 像素，路径的中心在 $[-3,3]^2$ 内随机。条件是数字类别和方向。三种布局都是 4 层、宽 128、patch 8（每帧 16 个 token，共 64 个），参数量都是 1.27M，训练 10000 步、batch 64。
+
+评估 1000 段（每个方向 250 段）：逐帧类别正确率；4 帧被识别成同一个数字的比例（身份一致）；用相邻帧的整数位移相关性估计运动，3 次估计全部等于要求的位移的比例（运动正确）；把第 $k$ 帧按要求的位移移回去、与第 1 帧在中心区域的均方差（warp error）。真实片段分别是 0.983、0.945、0.998 和 0。
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{\figdir/fig08_video.pdf}
+\caption{三种时空注意力布局。左：黑横线是真实片段的值。右：每种布局对同样 4 个条件（数字、方向）生成的片段。逐帧模型每帧都是一个像样的数字，但帧与帧之间位置乱跳、写法也不同。}
+\label{fig:video}
+\end{figure}
+
+\begin{table}[t]
+\centering
+\caption{视频结果（1 个种子，1000 段）。FD 按单帧计算，真实帧为 78。}
+\label{tab:video}
+\begin{tabular}{lccccc}
+\toprule
+布局 & 逐帧正确 & 身份一致 & 运动正确 & warp error & FD（帧） \\
+\midrule
+joint 时空注意力 & 0.528 & \textbf{0.593} & \textbf{1.000} & \textbf{0.031} & 521 \\
+factorized & 0.537 & 0.556 & 0.998 & 0.158 & 481 \\
+逐帧 & \textbf{0.684} & 0.258 & 0.000 & 3.049 & \textbf{293} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{没有时间注意力，就没有运动。}逐帧模型的运动正确率是 0：每帧都知道自己的序号、数字和方向，但路径中心是每段随机的，帧之间不交流就无法对齐到同一个中心。joint 和 factorized 都学会了运动（1.000 和 0.998）。warp error 区分了两者：joint 0.031，factorized 0.158，后者的帧在运动对之后仍有更多形变。
+
+\paragraph{单帧质量和时间一致性在抢容量。}逐帧模型的单帧质量反而最好（正确率 0.684、FD 293），因为它把全部容量都花在空间上；两种时空模型的单帧正确率只有 0.53，FD 约 500。所以只报单帧 FID 会把逐帧模型评成最好的视频模型，这正是第 8 讲说不能用图像 FID 评视频的原因。身份一致率逐帧只有 0.258，接近四帧独立各猜一次的水平。
+
+\paragraph{算力。}这个尺度下三种布局每步耗时接近（64 个 token 时注意力不是瓶颈）。factorized 的优势在于把 $O((Tn)^2)$ 的注意力降到 $O(Tn^2+nT^2)$，要在长视频、高分辨率下才显现，这里没有测到。
+
+\begin{takeaway}[（视频）]
+「时间注意力买的是一致性，不是单帧质量」：逐帧模型单帧最好（FD 293），但运动正确率 0、身份一致率 0.26；joint 时空注意力运动正确 1.000、warp error 0.031，单帧 FD 却是 521。只用单帧指标会选错模型。
+\end{takeaway}
+
+\paragraph{不能推出。}只有 4 帧、1 个种子；没有潜空间、没有 FVD；时空模型的单帧质量差可能只是训练不够，没有测更长的训练。
+
+%=====================================================================
+\section{面试视角}\label{sec:interview}
+%=====================================================================
+
+\subsection{两分钟讲完}
+\begin{itemize}[leftmargin=*,itemsep=2pt]
+  \item \textbf{问题}（20 秒）：CME 296 后半门课讲的是大模型的做法，没有作业，也不可能在 CPU 上照搬。我想知道每个方法\emph{机制上}到底改变了什么。
+  \item \textbf{做法}（40 秒）：把每个方法压成能在 8 核 CPU 上跑完的实验，并造一个精确答案或可断言的结构。偏好微调用二维和线性 reward，KL 最优解 $p_{\text{data}}e^{r/\beta}$ 能直接采样；词序盲、帧独立、LoRA 恒等初始化都写成测试。
+  \item \textbf{结果}（40 秒）：不加约束的 ReFL 和 GRPO 在几百步内把样本推出数据，加 CFM 正则的 ReFL 正好停在 $\beta=4$ 的目标上；蒸馏的上限是教师；MM-DiT 的词序正确率 0.885，无序编码 0.152；词袋 CLIP 对每张图的对调 caption 打平；REPA 同步数 FD 低三分之一；LoRA $r=1$ 不防遗忘，先验保持才防；没有时间注意力就没有运动。
+  \item \textbf{局限}（20 秒）：1--2.5M 参数、MNIST 尺度、多数图像实验 1 个种子、MM-DiT 参数量没对齐，只能说明方向。
+\end{itemize}
+
+\subsection{追问与回答}
+\begin{enumerate}[leftmargin=*,itemsep=2pt]
+  \item \textbf{RLHF 和「最大化 reward」有什么区别？}KL 正则的最优解是 $p_{\text{ref}}e^{r/\beta}$，它降低多样性但不离开数据支撑。二维上这个目标可以精确采样：$\beta$ 从 4 到 0.25，目标的熵从 0.99 降到 0.12，precision 始终为 1；不加约束的 GRPO 99.9\% 样本出界。
+  \item \textbf{DPO 的 $\beta$ 调小会怎样？}偏好是确定的时候（高 reward 总赢），Bradley--Terry 的 reward 尺度是无穷大，DPO 没有有限最优解；$\beta=1$ 时 58\% 的样本出界。实际偏好有噪声会缓和，但小 $\beta$ 要配早停。
+  \item \textbf{蒸馏能比教师好吗？}不能指望。五种方法的 1 步 SW2 都在 0.149--0.191，教师 128 步 0.149。学生复现教师的分布，包括错误。
+  \item \textbf{为什么 MM-DiT 比 cross-attention 好？}文本 token 也被图像更新，而且每种模态有自己的权重。但小心混淆：我的 MM-DiT 参数量是 cross-attention 的 1.6 倍，严格的比较要对齐参数量。
+  \item \textbf{CLIPScore 高说明图文对齐了吗？}不一定。词袋 CLIP 对「37」和「73」打平，并给无序生成器 73 分。组合关系要用对调探针单独测。
+  \item \textbf{REPA 和蒸馏有什么区别？}对齐的是冻结编码器对干净图的特征，不是教师输出。同 4000 步 FD 524 到 358；对齐评测分类器本身结果相同（365），所以不是刷评测器。
+  \item \textbf{LoRA 会不会遗忘？}会。$r=1$ 也把旧类别准确率从 0.90 打到 0.22。防遗忘靠先验保持数据。
+  \item \textbf{视频为什么不能只看帧 FID？}逐帧模型单帧 FD 最好（293 对 521），运动正确率却是 0。
+\end{enumerate}
+
+%=====================================================================
+\section{复现}
+%=====================================================================
+\begin{lstlisting}[language=bash]
+cd solutions/cme296-labs
+python -m pytest -q tests                 # 10 passed
+python run_2d.py --workers 8              # 39 jobs: distillation + preference fine-tuning, ~6 min
+python run_image.py --workers 4 --threads 2   # phases 0-2: encoder/CLIP, image models, CLIPScore + LoRA
+python make_figures.py                    # PNG -> artifacts/figures, PDF -> reports/cme296-labs/figures
+cd ../../reports/cme296-labs && latexmk -xelatex cme296_labs_report.tex
+\end{lstlisting}
+环境：Python 3.12，PyTorch 2.6（CPU），8 核 CPU、32 GB 内存；图像任务每个 2 线程、4 个并行（8 个并行会内存不足）。二维部分 330 秒；图像部分约 3 小时（REPA 4000 步，文本、视频与 LoRA 基座 10000 步）。原始指标在 \texttt{artifacts/raw/}，汇总在 \texttt{artifacts/summary.json}。
+
+\bibliographystyle{IEEEtran}
+\bibliography{../references}
+
+\end{document}

@@ -1,0 +1,1 @@
+{"rows": [{"steps": 1, "sw2": 0.14345091581344604, "precision": 0.8805000185966492, "finite": 1.0, "to_teacher": 0.04305318742990494}], "teacher_nfe": 6400000, "job": {"family": "distill", "method": "direct", "seed": 2, "teacher_steps": 8000, "scale": 1.0, "name": "distill_direct_seed2"}, "wall_seconds": 53.82200149958953}

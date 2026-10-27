@@ -8,9 +8,9 @@
 | [`lab2/metrics.py`](lab2/metrics.py) | RBF-MMD²（无偏，可为负）、sliced W2、模式占比 TV |
 | [`tests/test_lab2.py`](tests/test_lab2.py) | 16 个测试：schedule 导数、条件 score 与 autograd 一致、精确边际场生成数据、CFM 下界、`σ=0` 时 SDE 等于 ODE、乘积噪声峰度为 9 等 |
 | [`lab_two_solution.ipynb`](lab_two_solution.ipynb) | 由 `build_notebook.py` 从 starter 生成并执行：填空代码、starter bug 修复、中文问答、与精确 score 的数值对照；无报错，内嵌 11 张图 |
-| `run_experiments.py` / `make_figures.py` | 207 个实验任务（原先 99 个，另有深度 48 个、训练步数 36 个、训练时间分布 24 个）与 15 张图 |
+| `run_experiments.py` / `make_figures.py` | 219 个实验任务（原先 99 个，另有深度 48 个、训练步数 36 个、训练时间分布 24 个、采样时间网格 12 个）与 16 张图 |
 | [`artifacts/summary.json`](artifacts/summary.json) | 所有图背后的汇总数字，原始 JSON 在 `artifacts/raw/` |
-| [报告 PDF](../../../reports/lab2/lab2_report.pdf) | 29 页中文 LaTeX 报告：逐图讲解，另有一章面试材料（推导速记、问答、追问链、白板代码、静默 bug） |
+| [报告 PDF](../../../reports/lab2/lab2_report.pdf) | 31 页中文 LaTeX 报告：逐图讲解，另有一章面试材料（推导速记、问答、追问链、白板代码、静默 bug） |
 
 ## 复现
 
@@ -18,7 +18,7 @@
 python -m pytest -q solutions/iap2026/lab2-flow-score/tests   # 16 passed, ~9 s
 cd solutions/iap2026/lab2-flow-score
 python build_notebook.py                  # 生成并执行 notebook
-python run_experiments.py --workers 48    # 207 个任务（99 + 深度 48 + 步数 36 + t 分布 24）-> artifacts/raw/<family>/
+python run_experiments.py --workers 48    # 219 个任务（99 + 深度 48 + 步数 36 + t 分布 24 + 时间网格 12）-> artifacts/raw/<family>/
 python run_experiments.py --only depth,nsteps --workers 48   # 只跑深度和步数这 84 个
 python make_figures.py                    # PNG -> artifacts/figures/，PDF -> reports/lab2/figures/
 ```
@@ -194,4 +194,43 @@ SD3 把训练时间从均匀改成 logit-normal，`t = sigmoid(m + s·n)`。这�
 ```bash
 python run_experiments.py --only tdist --workers 8
 python make_figures.py fig_tdist      # 只重画这一张，并合并进 summary.json
+```
+
+### 14. 采样时间网格：训练分布的分位点不是好网格
+
+![tgrid](artifacts/figures/fig16_tgrid.png)
+
+第 13 节留下一个问题：训练用 logit-normal，采样还用均匀网格。这里固定训练好的模型（均匀或 logit-normal(0, 1)，1000 / 8000 步，3 个种子），只换 Euler 的时间网格，2 到 32 步，共 12 个任务，8 核 110 秒。四种网格：
+
+- 均匀；
+- logit-normal(0, 1) 的分位点（"配套网格"，在 `t=0.5` 附近密）；
+- SD3 的 shift `s=3`：对 `u=1−t` 做 `u' = s·u / (1 + (s−1)·u)`，在噪声端密；
+- 同一 shift 取 `s=1/3`，在数据端密，作为对照。
+
+8000 步、3 个种子的 SW2（括号里是 precision）：
+
+| 训练 | 网格 | 2 步 | 4 步 | 8 步 | 16 步 | 32 步 |
+| --- | --- | --- | --- | --- | --- | --- |
+| 均匀 | 均匀 | 1.834 (0.77) | 0.871 | 0.446 | 0.248 | 0.166 |
+| 均匀 | logit-normal 分位点 | 1.834 | 1.107 | 0.640 | 0.375 | 0.238 |
+| 均匀 | shift 3，噪声端密 | **1.273** (0.52) | **0.651** | **0.341** | **0.203** | **0.152** |
+| 均匀 | shift 1/3，数据端密 | 2.472 | 1.846 | 0.972 | 0.485 | 0.265 |
+| logit-normal(0, 1) | 均匀 | 1.461 | 0.700 | 0.374 | 0.211 | 0.150 |
+| logit-normal(0, 1) | logit-normal 分位点 | 1.461 | 0.846 | 0.483 | 0.288 | 0.194 |
+| logit-normal(0, 1) | shift 3，噪声端密 | **1.139** (0.50) | **0.581** | **0.301** | **0.181** | **0.141** |
+| logit-normal(0, 1) | shift 1/3，数据端密 | 2.082 | 1.457 | 0.745 | 0.388 | 0.220 |
+
+（2 步时 logit-normal 分位点就是 {0, 0.5, 1}，与均匀网格相同。）三条结论：
+
+- **"与训练分布配套"的网格反而更差**：两种训练下，分位点网格在 4–32 步都比均匀差 25–45%。训练密度回答"哪里难学"，网格密度回答"离散误差在哪里产生"，两个问题答案不同。
+- **噪声端密的 shift 3 最好**：8 步 SW2 0.341 对 0.446（均匀训练），0.301 对 0.374（logit-normal 训练）；两项改动叠加后比均匀训练加均匀网格低 33%。数据端密的网格最差。说明一阶 Euler 的离散误差主要产生在噪声端，与 SD3 的 shift 方向一致；为什么是噪声端（例如轨迹曲率的分布），这里没有单独测。
+- **少步时 SW2 和 precision 再次分歧**：2 步时 shift 3 的 SW2 低 30%，precision 却从 0.77 掉到 0.52。噪声端多走两小步，最后一步就得一步跨到数据，样本分布的范围对了，但落不进黑格。
+
+训练 1000 步时结论一样（均匀训练，8 步：均匀网格 0.480，shift 3 0.387），只是差距变小，因为此时误差主要来自网络本身而不是离散化。logit-normal 训练、1000 步时 16 → 32 步 SW2 变差（0.247 → 0.284），四种网格都一样，说明是第 13 节里端点没学好的问题，与网格无关。
+
+不能推出：二维上测不到分辨率依赖的 shift（SD3 按分辨率调 `s`），也没有比较 DPM-Solver 这类高阶求解器；这里只说明一阶 Euler 下，网格应该跟着轨迹曲率走，而不是跟着训练分布走。
+
+```bash
+python run_experiments.py --only tgrid --workers 8
+python make_figures.py fig_tgrid
 ```

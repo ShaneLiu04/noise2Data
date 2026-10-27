@@ -1,0 +1,1 @@
+{"zero_shot_ordered": 0.984499990940094, "zero_shot_set": 0.984499990940094, "swap_win": 1.0, "swap_tie": 0.0, "score_true": 89.53787994384766, "score_swapped": 1.5190949440002441, "job": {"threads": 2, "family": "clip", "kind": "order", "seed": 0, "name": "clip_order"}, "wall_seconds": 999.2632410996594}

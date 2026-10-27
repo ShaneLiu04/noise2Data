@@ -1,0 +1,1 @@
+{"encoder_test_acc": 0.9944999814033508, "eval_classifier_test_acc": 0.9951000213623047, "job": {"threads": 2, "family": "encoder", "seed": 1, "name": "repa_encoder"}, "wall_seconds": 1014.1178321000189}

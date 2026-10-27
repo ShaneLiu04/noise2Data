@@ -776,8 +776,57 @@ def fig_tdist():
     return {"tdist": out}
 
 
+GRID_STYLE = {"uniform": ("C0", "uniform grid"), "lnq": ("C3", "logit-normal quantiles"),
+              "noise3": ("C2", "shift 3 (dense at noise)"), "data3": ("C1", "shift 1/3 (dense at data)")}
+
+
+def fig_tgrid():
+    rows = load("tgrid")
+    if not rows:
+        return {}
+    plt = _plt()
+    sys.path.insert(0, str(ROOT))
+    from run_experiments import time_grid
+
+    fig, axes = plt.subplots(1, 3, figsize=(13, 3.7))
+    out = {}
+    for ax, td, title in ((axes[0], "uniform", "(a) trained with uniform t"),
+                          (axes[1], "ln0", "(b) trained with logit-normal(0, 1)")):
+        out[td] = {}
+        for budget, ls in ((8000, "-"), (1000, ":")):
+            part = [r for r in rows if r["job"]["tdist"] == td and r["job"]["steps"] == budget]
+            out[td][str(budget)] = {}
+            for grid, (c, lab) in GRID_STYLE.items():
+                ks = (2, 4, 8, 16, 32)
+                sw = [ms(x["sw2"] for r in part for x in r["rows"] if x["grid"] == grid and x["steps"] == k) for k in ks]
+                pr = [ms(x["precision"] for r in part for x in r["rows"] if x["grid"] == grid and x["steps"] == k)[0]
+                      for k in ks]
+                ax.errorbar(ks, [a for a, _ in sw], yerr=[b for _, b in sw], fmt="o", ls=ls, ms=3, capsize=2,
+                            color=c, label=lab if budget == 8000 else None)
+                out[td][str(budget)][grid] = {"sw2": dict(zip(map(str, ks), [a for a, _ in sw])),
+                                              "precision": dict(zip(map(str, ks), pr))}
+        ax.axhline(0.119, color="0.5", ls=":", lw=1)
+        ax.set(xscale="log", yscale="log", xlabel="Euler steps", ylabel="sliced W2",
+               title=title + "\nsolid 8k train steps, dotted 1k")
+        ax.set_xticks([2, 4, 8, 16, 32])
+        ax.set_xticklabels(["2", "4", "8", "16", "32"])
+        ax.xaxis.set_minor_formatter(plt.NullFormatter())
+        ax.legend(fontsize=7)
+    for i, (grid, (c, lab)) in enumerate(GRID_STYLE.items()):
+        ts = time_grid(grid, 8)
+        axes[2].scatter(ts, [i] * len(ts), color=c, s=18)
+        axes[2].plot(ts, [i] * len(ts), color=c, lw=0.8)
+    axes[2].set_yticks(range(len(GRID_STYLE)))
+    axes[2].set_yticklabels([lab for _, lab in GRID_STYLE.values()], fontsize=7)
+    axes[2].set(xlabel="t  (0 = noise, 1 = data)", title="(c) the four 8-step grids")
+    axes[2].grid(False)
+    fig.tight_layout()
+    save(fig, "fig16_tgrid")
+    return {"tgrid": out}
+
+
 FIGS = [fig_paths, fig_loss_decomp, fig_per_t, fig_score_fields, fig_sde, fig_schedules, fig_coupling, fig_memo,
-        fig_reflow, fig_width, fig_blend, fig_nwidth, fig_depth, fig_nsteps, fig_tdist]
+        fig_reflow, fig_width, fig_blend, fig_nwidth, fig_depth, fig_nsteps, fig_tdist, fig_tgrid]
 
 
 def _run(i):

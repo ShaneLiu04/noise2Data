@@ -427,9 +427,59 @@ def run_tdist(job):
             "final_loss": sum(losses[-200:]) / 200}
 
 
+def time_grid(kind, k):
+    """k+1 increasing times from 0 (noise) to 1 (data)."""
+    import torch
+
+    q = torch.linspace(0, 1, k + 1)
+    if kind == "uniform":
+        return q
+    if kind == "lnq":  # quantiles of logit-normal(0, 1): dense in the middle
+        from statistics import NormalDist
+
+        inner = torch.tensor([NormalDist().inv_cdf(v) for v in q[1:-1].tolist()])
+        return torch.cat([q[:1], torch.sigmoid(inner), q[-1:]])
+    s = {"noise3": 3.0, "data3": 1 / 3}[kind]  # SD3 shift written on u = 1 - t (u = 1 is noise)
+    u = 1 - q
+    return 1 - s * u / (1 + (s - 1) * u)
+
+
+GRIDS = ("uniform", "lnq", "noise3", "data3")
+
+
+def _euler_grid(model, x, ts):
+    import torch
+
+    for i in range(len(ts) - 1):
+        x = x + (ts[i + 1] - ts[i]) * model(x, torch.full((len(x), 1), ts[i].item()))
+    return x
+
+
+def run_tgrid(job):
+    """Train with a time distribution, then sample on four time grids."""
+    torch = _setup(job["seed"])
+    from lab2 import core, metrics
+
+    data = core.Checkerboard()
+    source = core.Gaussian.isotropic(2, 1.0)
+    path = core.LinearPath(source, data)
+    g = torch.Generator().manual_seed(job["seed"])
+    model = core.MLPField(2, (100, 100, 100, 100))
+    core.train(model, lambda: core.cfm_loss(model, path, 512, g, t_dist=T_DISTS[job["tdist"]]), job["steps"])
+    ref = data.sample(4000, generator=torch.Generator().manual_seed(4242))
+    x0 = source.sample(4000, generator=g)
+    rows = []
+    with torch.no_grad():
+        for grid in GRIDS:
+            for k in (2, 4, 8, 16, 32):
+                xs = _euler_grid(model, x0, time_grid(grid, k))
+                rows.append({"grid": grid, "steps": k, **_quality(xs, data, ref, metrics)})
+    return {"rows": rows}
+
+
 RUNNERS = {"fm_sm": run_fm_sm, "paths": run_paths, "coupling": run_coupling, "memo": run_memo,
            "reflow": run_reflow, "width": run_width, "blend": run_blend, "nwidth": run_width,
-           "depth": run_width, "nsteps": run_width, "tdist": run_tdist}
+           "depth": run_width, "nsteps": run_width, "tdist": run_tdist, "tgrid": run_tgrid}
 
 
 def jobs():
@@ -468,8 +518,13 @@ def jobs():
         for steps in (1000, 8000):
             out += [{"family": "tdist", "tdist": td, "seed": s, "steps": steps,
                      "name": f"tdist_{td}_s{steps}_seed{s}"} for s in SEEDS]
+    # Sampling time grid x training time distribution.
+    for td in ("uniform", "ln0"):
+        for steps in (1000, 8000):
+            out += [{"family": "tgrid", "tdist": td, "seed": s, "steps": steps,
+                     "name": f"tgrid_{td}_s{steps}_seed{s}"} for s in SEEDS]
     weight = {"fm_sm": 5, "coupling": 4, "memo": 3, "paths": 2, "reflow": 6, "blend": 7, "width": 8, "nwidth": 9,
-              "depth": 9, "nsteps": 8, "tdist": 6}
+              "depth": 9, "nsteps": 8, "tdist": 6, "tgrid": 6}
     return sorted(out, key=lambda j: (-weight[j["family"]], -j.get("width", 0)))
 
 

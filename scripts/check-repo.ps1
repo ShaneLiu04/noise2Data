@@ -33,8 +33,35 @@ $required = @(
     "cme296\lecture-07-evaluation.md",
     "cme296\lecture-08-frontiers.md",
     "solutions\iap2026\lab2-flow-score\artifacts\figures\fig15_tdist.png",
-    "reports\lab2\figures\fig15_tdist.pdf"
+    "reports\lab2\figures\fig15_tdist.pdf",
+    "solutions\iap2026\lab2-flow-score\artifacts\figures\fig16_tgrid.png",
+    "reports\lab2\figures\fig16_tgrid.pdf",
+    "solutions\cme296-labs\README.md",
+    "solutions\cme296-labs\run_2d.py",
+    "solutions\cme296-labs\run_image.py",
+    "solutions\cme296-labs\make_figures.py",
+    "solutions\cme296-labs\artifacts\summary.json",
+    "reports\cme296-labs\cme296_labs_report.tex",
+    "reports\cme296-labs\cme296_labs_report.pdf"
 )
+
+if ((Get-ChildItem "solutions\iap2026\lab2-flow-score\artifacts\raw\tgrid\*.json" -ErrorAction SilentlyContinue).Count -ne 12) {
+    Write-Error "expected 12 tgrid runs in lab2 artifacts/raw/tgrid"
+}
+
+foreach ($n in 1..8) {
+    $id = "{0:D2}" -f $n
+    if (-not (Get-ChildItem "solutions\cme296-labs\artifacts\figures\fig${id}_*.png" -ErrorAction SilentlyContinue)) {
+        Write-Error "missing cme296-labs figure fig${id}_*.png"
+    }
+    if (-not (Get-ChildItem "reports\cme296-labs\figures\fig${id}_*.pdf" -ErrorAction SilentlyContinue)) {
+        Write-Error "missing cme296-labs report figure fig${id}_*.pdf"
+    }
+}
+
+if (Test-Path "solutions\cme296-labs\artifacts_smoke") {
+    Write-Error "cme296-labs smoke artifacts must not be committed"
+}
 
 if ((Get-ChildItem "solutions\iap2026\lab2-flow-score\artifacts\raw\tdist\*.json" -ErrorAction SilentlyContinue).Count -ne 24) {
     Write-Error "expected 24 tdist runs in lab2 artifacts/raw/tdist"
