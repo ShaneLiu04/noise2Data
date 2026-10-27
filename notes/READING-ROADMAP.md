@@ -27,6 +27,10 @@
 
 L5 没有配套 notebook。读完 L2 再读 L5，对照术语表最后一节的四行表。
 
+## 把 CME 296 接进来
+
+先读 [记号对照](../cme296/NOTATION.md)，再按 CME 296 的课表走。第 1–4 讲就是上面的 L1、L3-A、L2、L3-B 加 L4，不要重写公式。第 5–8 讲读 `cme296/lecture-05` 到 `lecture-08`。考试章节对应哪份笔记，写在 [EXAMS](../cme296/EXAMS.md)。
+
 ## 面试前一天
 
 根目录 README 的五句开口，加 [PORTFOLIO](../interview/PORTFOLIO.md) 每个故事末尾的「不能推出」。

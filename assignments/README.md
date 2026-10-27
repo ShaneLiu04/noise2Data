@@ -1,6 +1,8 @@
 # 官方 Lab
 
-Starter 只读。个人实现放在 `solutions/`，不要把上游 `lab_*_complete.ipynb` 拷进来。
+6.S184 的 starter 只读。个人实现放在 `solutions/`，不要把上游 `lab_*_complete.ipynb` 拷进来。
+
+CME 296 没有编程作业，也没有 starter。它的考核是期中和期末，链接和复习地图在 [cme296/EXAMS.md](../cme296/EXAMS.md)。试卷 PDF 不放进 `assignments/`。
 
 | Lab | 主题 | 笔记 | Starter |
 | --- | --- | --- | --- |

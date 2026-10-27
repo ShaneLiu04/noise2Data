@@ -5,7 +5,7 @@
 | 目录 | PDF | 说明 |
 | --- | --- | --- |
 | `lab1/` | [lab1_report.pdf](lab1/lab1_report.pdf) | Lab 1 报告，26 页：实现、作业问答、19 张实验图（含 score 误差、熵网格、MALA 维度、噪声级）、面试材料一章、附录推导 |
-| `lab2/` | [lab2_report.pdf](lab2/lab2_report.pdf) | Lab 2 报告，28 页：实现、作业问答与 starter 噪声 bug、14 张实验图（含 N×宽度、深度、训练步数）、面试材料一章、附录推导 |
+| `lab2/` | [lab2_report.pdf](lab2/lab2_report.pdf) | Lab 2 报告，29 页：实现、作业问答与 starter 噪声 bug、15 张实验图（含 N×宽度、深度、训练步数、训练时间分布）、面试材料一章、附录推导 |
 | `lab3/` | [lab3_report.pdf](lab3/lab3_report.pdf) | Lab 3 报告，36 页：实现与 notebook、GMM 上 CFG 的闭式分析、像素 DiT、VAE、潜空间 DiT、完整 guidance 区间、小训练集记忆、步数与 EMA、面试材料一章、附录推导 |
 | `survey/` | [survey.pdf](survey/survey.pdf) | 面向面试的 flow matching 与扩散模型综述，IEEEtran 双栏 |
 

@@ -21,8 +21,29 @@ $required = @(
     "interview\PAPERS.md",
     "solutions\iap2026\toy-suite\README.md",
     "solutions\iap2026\toy-suite\RESULTS.md",
-    "solutions\iap2026\toy-suite\artifacts\summary.json"
+    "solutions\iap2026\toy-suite\artifacts\summary.json",
+    "CURRICULUM.md",
+    "cme296\README.md",
+    "cme296\SYLLABUS.md",
+    "cme296\NOTATION.md",
+    "cme296\EXAMS.md",
+    "cme296\SELF-TEST.md",
+    "cme296\lecture-05-architectures.md",
+    "cme296\lecture-06-training.md",
+    "cme296\lecture-07-evaluation.md",
+    "cme296\lecture-08-frontiers.md",
+    "solutions\iap2026\lab2-flow-score\artifacts\figures\fig15_tdist.png",
+    "reports\lab2\figures\fig15_tdist.pdf"
 )
+
+if ((Get-ChildItem "solutions\iap2026\lab2-flow-score\artifacts\raw\tdist\*.json" -ErrorAction SilentlyContinue).Count -ne 24) {
+    Write-Error "expected 24 tdist runs in lab2 artifacts/raw/tdist"
+}
+
+$cme = Get-ChildItem "cme296" -Recurse -Include *.pdf -ErrorAction SilentlyContinue
+if ($cme) {
+    Write-Error "cme296/ must not contain copied slides or exams: $($cme.Name -join ', ')"
+}
 
 foreach ($n in 1..7) {
     if (-not (Get-ChildItem "solutions\iap2026\toy-suite\artifacts\figures\fig${n}_*.png" -ErrorAction SilentlyContinue)) {

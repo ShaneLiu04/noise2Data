@@ -8,9 +8,9 @@
 | [`lab2/metrics.py`](lab2/metrics.py) | RBF-MMD²（无偏，可为负）、sliced W2、模式占比 TV |
 | [`tests/test_lab2.py`](tests/test_lab2.py) | 16 个测试：schedule 导数、条件 score 与 autograd 一致、精确边际场生成数据、CFM 下界、`σ=0` 时 SDE 等于 ODE、乘积噪声峰度为 9 等 |
 | [`lab_two_solution.ipynb`](lab_two_solution.ipynb) | 由 `build_notebook.py` 从 starter 生成并执行：填空代码、starter bug 修复、中文问答、与精确 score 的数值对照；无报错，内嵌 11 张图 |
-| `run_experiments.py` / `make_figures.py` | 183 个实验任务（原先 99 个，另有深度 48 个、训练步数 36 个）与 14 张图 |
+| `run_experiments.py` / `make_figures.py` | 207 个实验任务（原先 99 个，另有深度 48 个、训练步数 36 个、训练时间分布 24 个）与 15 张图 |
 | [`artifacts/summary.json`](artifacts/summary.json) | 所有图背后的汇总数字，原始 JSON 在 `artifacts/raw/` |
-| [报告 PDF](../../../reports/lab2/lab2_report.pdf) | 28 页中文 LaTeX 报告：逐图讲解，另有一章面试材料（推导速记、问答、追问链、白板代码、静默 bug） |
+| [报告 PDF](../../../reports/lab2/lab2_report.pdf) | 29 页中文 LaTeX 报告：逐图讲解，另有一章面试材料（推导速记、问答、追问链、白板代码、静默 bug） |
 
 ## 复现
 
@@ -18,7 +18,7 @@
 python -m pytest -q solutions/iap2026/lab2-flow-score/tests   # 16 passed, ~9 s
 cd solutions/iap2026/lab2-flow-score
 python build_notebook.py                  # 生成并执行 notebook
-python run_experiments.py --workers 48    # 183 个任务（99 + 深度 48 + 步数 36）-> artifacts/raw/<family>/
+python run_experiments.py --workers 48    # 207 个任务（99 + 深度 48 + 步数 36 + t 分布 24）-> artifacts/raw/<family>/
 python run_experiments.py --only depth,nsteps --workers 48   # 只跑深度和步数这 84 个
 python make_figures.py                    # PNG -> artifacts/figures/，PDF -> reports/lab2/figures/
 ```
@@ -159,4 +159,39 @@ python run_experiments.py --workers 8 --only nwidth
 
 ```bash
 python run_experiments.py --only depth,nsteps --workers 48
+```
+
+### 13. 训练时 `t` 怎么抽（CME 296 第 6 讲）
+
+![tdist](artifacts/figures/fig15_tdist.png)
+
+SD3 把训练时间从均匀改成 logit-normal，`t = sigmoid(m + s·n)`。这里用第 6 节的设置（高斯源、独立耦合、直线路径、4×100 MLP、batch 512），只改 `t` 的分布，两档训练长度，3 个种子，共 24 个任务，8 核 128 秒。本仓库 `t=0` 是噪声，所以 `m=−1` 偏噪声端，`m=+1` 偏数据端。均匀、8000 步那一行复现了第 6 节：1 步 2.74、直线度 1.062、末损失 8.49。
+
+| 训练 8000 步 | 8 步 SW2 | 128 步 SW2 | 128 步 precision | 直线度 |
+| --- | --- | --- | --- | --- |
+| 均匀 | 0.446 | 0.135 | 0.877 | 1.062 |
+| logit-normal(0, 1) | 0.374 | **0.133** | 0.904 | 1.040 |
+| logit-normal(−1, 1)，偏噪声端 | 0.404 | 0.181 | 0.869 | 1.048 |
+| logit-normal(+1, 1)，偏数据端 | **0.264** | 0.174 | **0.919** | 1.015 |
+
+| 训练 1000 步 | 1 步 SW2 | 8 步 SW2 | 128 步 SW2 | 128 步 precision |
+| --- | --- | --- | --- | --- |
+| 均匀 | 2.58 | 0.480 | **0.194** | 0.703 |
+| logit-normal(0, 1) | 1.52 | **0.222** | 0.321 | 0.747 |
+| logit-normal(+1, 1)，偏数据端 | **0.331** | 0.813 | 0.960 | 0.477 |
+
+（sliced W2 的噪声下限 0.119。）四条结论：
+
+- 训练充分时，logit-normal(0, 1) 和均匀的 SW2 打平，precision 高 0.027。训练短时它在 8 步上把 SW2 从 0.48 降到 0.22，但 128 步反而变差（0.321 对 0.194）。一个解释是中间先学好、两端还没学到，多步时端点误差逐步累积；这一点没有单独验证。
+- 抽得少的一端误差变大。图 (b) 是每个 `t` 上的损失减去均匀的：偏数据端在 `t=0.02` 高 1.57，偏噪声端在 `t=0.98` 高 0.48。
+- 偏数据端时两个指标分歧：precision 最高（0.919），SW2 却比均匀差（0.174 对 0.135）。样本更集中在黑格内部，覆盖变差，和 CFG 的取舍同一类现象。
+- 训练 1000 步、偏数据端时，1 步 SW2 是 0.331，看起来比任何设置都好，但 precision 只有 0.49，等于在 `[−5,5]²` 上均匀撒点。样本是一团范围对、没有棋盘结构的点。只看 SW2 会被骗。
+
+末损失在不同 `t` 分布之间不可比：损失下界本身随 `t` 变化（图 (b) 未减之前，`t=0.02` 约 17，`t=0.98` 约 2），换分布就换了加权。
+
+不能推出：二维上没有分辨率，所以测不到 SD3 的分辨率平移；采样器是均匀网格的 Euler，没有与训练分布配套的时间网格；也不能说明大模型上 logit-normal 的收益大小。
+
+```bash
+python run_experiments.py --only tdist --workers 8
+python make_figures.py fig_tdist      # 只重画这一张，并合并进 summary.json
 ```

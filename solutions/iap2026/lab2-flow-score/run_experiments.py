@@ -396,9 +396,40 @@ def run_blend(job):
     return {"rows": rows, "per_t": per_t}
 
 
+T_DISTS = {"uniform": ("uniform",), "ln0": ("logit_normal", 0.0, 1.0),
+           "lnnoise": ("logit_normal", -1.0, 1.0), "lndata": ("logit_normal", 1.0, 1.0)}
+
+
+def run_tdist(job):
+    """Rectified flow (Gaussian -> checkerboard); only the training-time distribution changes."""
+    torch = _setup(job["seed"])
+    from lab2 import core
+
+    data = core.Checkerboard()
+    source = core.Gaussian.isotropic(2, 1.0)
+    path = core.LinearPath(source, data)
+    g = torch.Generator().manual_seed(job["seed"])
+    model = core.MLPField(2, (100, 100, 100, 100))
+    t_dist = T_DISTS[job["tdist"]]
+    losses = core.train(model, lambda: core.cfm_loss(model, path, 512, g, t_dist=t_dist), job["steps"])
+    with torch.no_grad():
+        rows, straight, cost, _ = _eval_flow(model, source, data, g)
+        # per-t error against the conditional target on a fixed set: where the model is worst
+        ge = torch.Generator().manual_seed(777)
+        per_t = []
+        for tv in (0.02, 0.1, 0.3, 0.5, 0.7, 0.9, 0.98):
+            z = data.sample(4000, generator=ge)
+            x0 = source.sample(4000, generator=ge)
+            tt = torch.full((4000, 1), tv)
+            x = (1 - tt) * x0 + tt * z
+            per_t.append({"t": tv, "loss": ((model(x, tt) - (z - x0)) ** 2).sum(-1).mean().item()})
+    return {"rows": rows, "straightness": straight, "cost": cost, "per_t": per_t,
+            "final_loss": sum(losses[-200:]) / 200}
+
+
 RUNNERS = {"fm_sm": run_fm_sm, "paths": run_paths, "coupling": run_coupling, "memo": run_memo,
            "reflow": run_reflow, "width": run_width, "blend": run_blend, "nwidth": run_width,
-           "depth": run_width, "nsteps": run_width}
+           "depth": run_width, "nsteps": run_width, "tdist": run_tdist}
 
 
 def jobs():
@@ -432,8 +463,13 @@ def jobs():
         for steps in (500, 2000, 8000, 16000):
             out += [{"family": "nsteps", "n_train": n, "width": 64, "depth": 4, "seed": s, "steps": steps,
                      "name": f"nsteps_N{n}_s{steps}_seed{s}"} for s in SEEDS]
+    # Training-time distribution (CME 296 lecture 6 / SD3 logit-normal), two training budgets.
+    for td in T_DISTS:
+        for steps in (1000, 8000):
+            out += [{"family": "tdist", "tdist": td, "seed": s, "steps": steps,
+                     "name": f"tdist_{td}_s{steps}_seed{s}"} for s in SEEDS]
     weight = {"fm_sm": 5, "coupling": 4, "memo": 3, "paths": 2, "reflow": 6, "blend": 7, "width": 8, "nwidth": 9,
-              "depth": 9, "nsteps": 8}
+              "depth": 9, "nsteps": 8, "tdist": 6}
     return sorted(out, key=lambda j: (-weight[j["family"]], -j.get("width", 0)))
 
 

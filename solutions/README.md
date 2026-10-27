@@ -6,7 +6,7 @@
 | --- | --- | --- |
 | [toy-suite](iap2026/toy-suite/README.md) | 从头写的 flow matching 库 `fmlab`、21 个测试、37 个多种子实验、7 张图 | 完成，3 个种子 |
 | [lab1-odes-sdes](iap2026/lab1-odes-sdes/README.md) | Lab 1 实现 `lab1/`、16 个测试、已执行 notebook、606 个实验、19 张图、LaTeX 报告 | 完成 |
-| [lab2-flow-score](iap2026/lab2-flow-score/README.md) | Lab 2 实现 `lab2/`、16 个测试、已执行 notebook（含 starter bug 修复）、183 个实验、14 张图、LaTeX 报告 | 完成 |
+| [lab2-flow-score](iap2026/lab2-flow-score/README.md) | Lab 2 实现 `lab2/`、16 个测试、已执行 notebook（含 starter bug 修复）、207 个实验、15 张图、LaTeX 报告 | 完成 |
 | [lab3-dit-vae](iap2026/lab3-dit-vae/README.md) | Lab 3 实现 `lab3/`（DiT、VAE、CFG、评测分类器）、17 个测试、notebook、GMM 闭式实验、64 个 GPU 训练任务、16 张图、LaTeX 报告 | 完成；GPU 上完整步数的 notebook 未取回 |
 
 可以引用的数字都在 [toy-suite/RESULTS.md](iap2026/toy-suite/RESULTS.md)，汇总在 `toy-suite/artifacts/summary.json`。Lab notebook 做完之后，按下面的结构放：

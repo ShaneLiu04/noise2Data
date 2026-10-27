@@ -709,8 +709,75 @@ def fig_nsteps():
     return {"nsteps": out}
 
 
+TDIST_STYLE = {"uniform": ("C0", "uniform"), "ln0": ("C3", "logit-normal(0, 1)"),
+               "lnnoise": ("C2", "logit-normal(-1, 1), noise end"), "lndata": ("C1", "logit-normal(+1, 1), data end")}
+
+
+def _t_dist(name):
+    sys.path.insert(0, str(ROOT))
+    from run_experiments import T_DISTS
+
+    return T_DISTS[name]
+
+
+def fig_tdist():
+    rows = load("tdist")
+    if not rows:
+        return {}
+    plt = _plt()
+    torch, core = _lab2()
+    fig, axes = plt.subplots(1, 3, figsize=(13, 3.7))
+    out = {}
+    for td, (c, lab) in TDIST_STYLE.items():
+        out[td] = {}
+        for budget, ls in ((1000, "--"), (8000, "-")):
+            part = [r for r in rows if r["job"]["tdist"] == td and r["job"]["steps"] == budget]
+            if not part:
+                continue
+            steps = [x["steps"] for x in part[0]["rows"]]
+            m = [ms(r["rows"][i]["sw2"] for r in part) for i in range(len(steps))]
+            axes[0].errorbar(steps, [a for a, _ in m], yerr=[b for _, b in m], fmt="o", ls=ls, ms=3, capsize=2,
+                             color=c, label=lab if budget == 8000 else None)
+            ts = [x["t"] for x in part[0]["per_t"]]
+            pt = [ms(r["per_t"][i]["loss"] for r in part)[0] for i in range(len(ts))]
+            if budget == 8000:
+                base = out.get("uniform", {}).get("8000", {}).get("per_t")
+                if base is None:
+                    base = dict(zip(map(str, ts), pt))
+                axes[1].plot(ts, [p - base[str(t)] for t, p in zip(ts, pt)], marker="o", ms=3, color=c, label=lab)
+            out[td][str(budget)] = {"sw2": {str(k): a for k, (a, _) in zip(steps, m)},
+                                    "sw2_std": {str(k): b for k, (_, b) in zip(steps, m)},
+                                    "precision": {str(k): ms(r["rows"][i]["precision"] for r in part)[0]
+                                                  for i, k in enumerate(steps)},
+                                    "per_t": dict(zip(map(str, ts), pt)),
+                                    "straightness": ms(r["straightness"] for r in part)[0],
+                                    "final_loss": ms(r["final_loss"] for r in part)[0]}
+        tg = torch.linspace(0.001, 0.999, 400)
+        dist = _t_dist(td)
+        if dist[0] == "uniform":
+            dens = torch.ones_like(tg)
+        else:
+            _, mu, s = dist
+            lg = torch.log(tg / (1 - tg))
+            dens = torch.exp(-((lg - mu) ** 2) / (2 * s * s)) / (s * math.sqrt(2 * math.pi) * tg * (1 - tg))
+        axes[2].plot(tg, dens, color=c, label=lab)
+    out["sw2_floor"] = _sw2_floor(torch, core, 4000)
+    axes[0].axhline(out["sw2_floor"], color="0.5", ls=":", lw=1)
+    axes[0].set(xscale="log", yscale="log", xlabel="Euler steps", ylabel="sliced W2",
+                title="(a) quality vs steps (solid 8k, dashed 1k train steps)")
+    axes[1].axhline(0, color="0.5", lw=0.8)
+    axes[1].set(xlabel="t  (0 = noise, 1 = data)", ylabel="per-t loss minus uniform's",
+                title="(b) after 8k steps: rarely sampled ends get worse")
+    axes[2].set(xlabel="t", ylabel="density", ylim=(0, 3), title="(c) training-time densities")
+    for ax in axes:
+        ax.legend(fontsize=7)
+    fig.tight_layout()
+    save(fig, "fig15_tdist")
+    return {"tdist": out}
+
+
 FIGS = [fig_paths, fig_loss_decomp, fig_per_t, fig_score_fields, fig_sde, fig_schedules, fig_coupling, fig_memo,
-        fig_reflow, fig_width, fig_blend, fig_nwidth, fig_depth, fig_nsteps]
+        fig_reflow, fig_width, fig_blend, fig_nwidth, fig_depth, fig_nsteps, fig_tdist]
 
 
 def _run(i):
@@ -718,12 +785,16 @@ def _run(i):
 
 
 def main():
-    summary = {}
+    """`python make_figures.py fig_tdist` rebuilds only the named figures and merges into summary.json."""
+    names = sys.argv[1:]
+    idx = [i for i, f in enumerate(FIGS) if not names or f.__name__ in names]
+    path = ROOT / "artifacts" / "summary.json"
+    summary = json.loads(path.read_text()) if names and path.exists() else {}
     with ProcessPoolExecutor(8) as pool:
-        for part in pool.map(_run, range(len(FIGS))):
+        for part in pool.map(_run, idx):
             summary.update(part)
-    (ROOT / "artifacts" / "summary.json").write_text(json.dumps(summary, indent=1))
-    print(f"wrote {len(FIGS)} figures")
+    path.write_text(json.dumps(summary, indent=1))
+    print(f"wrote {len(idx)} figures")
 
 
 if __name__ == "__main__":

@@ -33,7 +33,7 @@
 | `python build_notebook.py` | notebook 用 nbclient 执行完成，无报错；数值核对单元的误差为 2.4e-7 和 4.8e-7 |
 | `python run_experiments.py` | 120 个任务，8 进程，292 s；日志 `artifacts_run.log` |
 | `python run_experiments.py --only mala,annealed,reverse_diffusion` | 189 个扩展任务，8 进程，99 s；日志 `artifacts_run_ext.log` |
-| `python make_figures.py` | 14 张图（PNG 和 PDF）以及 `artifacts/summary.json` |
+| `python make_figures.py` | 15 张图（PNG 和 PDF）以及 `artifacts/summary.json` |
 | 结果与理论对照 | OU 在 `θh=1.95` 时方差 20.16（理论 20）；ULA 模式内 RMS 与理论相差 2% 以内；Kramers 斜率 0.466（理论 0.5）；MALA 的 RMS 在 `h≤1.6` 时为 0.735–0.754（真值 0.75）；退火与反向 diffusion 的权重 TV 降到 0.01–0.03（统计下限约 0.017） |
 | `latexmk -xelatex` | `lab1_report.pdf` 24 页；`survey.pdf` 现为 9 页（补入 Lab 2 的 reflow 段落后重编），无未定义的引用 |
 
@@ -66,4 +66,5 @@
 | `scripts/run-all-tests.ps1` / `check-repo.ps1` | 81 个测试通过；仓库结构检查通过；Markdown 相对链接 0 个失效 |
 | 全库一致性核对（无服务器，本地） | 文中 Lab 3 数字逐项对照 `artifacts/raw/*.json`（η、patch、无位置编码、潜空间标准化、最近邻比）；更正了任务计数（Lab 2 为 99，CPU 共 445）、把二维上「η 不敏感」与 MNIST 结果分开、`w≥1.5` 的最近邻比改为 0.65–0.74、删去「MNIST 上不记忆」的断言、补全 Lab 3 复现命令（`--s-sweep`、`mem`、检查点路径）。重编 `lab2_report.pdf` 27 页、`lab3_report.pdf` 32 页、`survey.pdf` 9 页，无未定义的引用；81 个测试、`check_notes.py`、`check-repo.ps1`、链接扫描全部通过 |
 | 后续实验（RTX PRO 6000 Blackwell，208 核，2026-10-26） | Lab 1 `run_followups.py` 297 个任务。Lab 2 深度 48 个、步数 36 个。Lab 3：L6 记忆、完整 `posthoc.json`、记忆的第二个种子 8 个、EMA 衰减 4 个、小模型步数 8 个，全部 `[ok]`。GPU 任务合计 64 个（36 个主体 + 28 个后续）。重编后 Lab 1 仍为 26 页、Lab 2 仍为 28 页、Lab 3 为 36 页、综述仍为 9 页 |
+| CME 296 第 6 讲的时间分布实验（本机 CPU，8 核，2026-10-27） | Lab 2 `run_experiments.py --only tdist --workers 8`：24 个任务，128 秒，全部完成；均匀、8000 步一组与 `coupling_gauss_indep` 一致（1 步 SW2 2.74、直线度 1.062、末损失 8.49）。`make_figures.py fig_tdist` 只重画 fig15 并合并进 `summary.json`，其余键不变。`lab2_report.pdf` 重编为 29 页、`survey.pdf` 仍为 9 页，无未定义的引用。不需要 GPU，没有启动 AutoDL |
 | 未完成 | GPU 上以完整步数执行的 notebook 没有取回。图像上匹配参数量的深度对宽度没有做 |

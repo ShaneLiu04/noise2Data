@@ -56,6 +56,21 @@ assignments/iap2026/starter/lab_three.ipynb     （471333 字节，blob `76b825f
 
 时间约定按这门课的 flow 约定：`t=0` 是噪声，`t=1` 是数据。扩散文献里常见的「`t=0` 是数据」要先换轴再对公式。
 
+## Stanford CME 296
+
+| 项 | 值 |
+| --- | --- |
+| 课程 | CME 296，Diffusion and Large Vision Models，Spring 2026 |
+| 课程页 | https://cme296.stanford.edu/ |
+| 授课人 | Afshine Amidi，Shervine Amidi |
+| 作业 | 无。期中 2026-05-01，期末 2026-06-08，各占成绩一半 |
+| 同步日期 | 2026-10-27 |
+| 本地入口 | [cme296/README.md](cme296/README.md) |
+| Cheatsheet | https://github.com/afshinea/stanford-cme-296-diffusion-large-vision-models |
+| Cheatsheet commit | `a884e3ccc0b605cf4bcd4c9b5b22eb8e922b4bb6`（2026-04-03，MIT License） |
+
+幻灯片和试卷留在课程站，URL 写在 [cme296/SYLLABUS.md](cme296/SYLLABUS.md) 和 [cme296/EXAMS.md](cme296/EXAMS.md)。不把闭卷试卷复制进 git。前四讲的公式用本仓库已有的 6.S184 笔记；第 5–8 讲的笔记在 `cme296/`。
+
 ## 版权
 
 幻灯片版权归授课人与 MIT。实验仓库是 MIT License。本仓库原创笔记、索引和脚本也用 MIT License，见根目录 `LICENSE`。引用讲义：

@@ -1,12 +1,48 @@
-# MIT 6.S184：Flow Matching 与 Diffusion 面试仓库
+# 扩散与大视觉模型：面向面试的 6.S184 + CME 296 学习仓库
 
-这个仓库把 MIT 6.S184 讲成能在面试中讲清楚的内容。公式要能当场推导，系数要能口算，每句「我量过」都要附上命令、种子数和原始文件。
+这个仓库把 MIT 6.S184（Flow Matching and Diffusion Models）和 Stanford CME 296（Diffusion and Large Vision Models）放在一套实现里，目标是面试：公式能当场推，代码能白板写，成本能口算，每个结论都能说出「我量过多少」和「这个数不能推出什么」。
 
-材料来自 MIT IAP 2026 的 6.S184 / 6.S975（Peter Holderrieth, Ezra Erives, Ron Shprints）。本仓库与 MIT 及课程团队无隶属关系。`assignments/` 里是官方 starter 的快照。实验部分是从头写的 [toy suite](solutions/iap2026/toy-suite/README.md)，不依赖课程解答。
+两门课分工明确。6.S184 提供统一的数学框架和三份编程作业，本仓库的全部实测都来自它们。CME 296 没有作业，它补上 DDPM 记号、架构、训练生命周期、评测和视频。本仓库用笔记、考试地图、原创自测和一个新实验来接住它。两门课的时间轴相反，读之前先看 [cme296/NOTATION.md](cme296/NOTATION.md)。
+
+材料来自 MIT IAP 2026 的 6.S184 / 6.S975（Peter Holderrieth, Ezra Erives, Ron Shprints）和 Stanford Spring 2026 的 CME 296（Afshine Amidi, Shervine Amidi）。本仓库与两校及课程团队无隶属关系。`assignments/` 只放 6.S184 官方 starter 的快照，解答从头写，不依赖官方解答。
+
+| 规模 | 数量 |
+| --- | --- |
+| 课程 | 6.S184 L1–L5 + CME 296 八讲，合成 [九个模块](CURRICULUM.md) |
+| 实验 | CPU 850 个任务（Lab 1 606、Lab 2 207、toy suite 37），GPU 64 个（Lab 3），多种子 |
+| 测试 | 81 个（`scripts/run-all-tests.ps1`） |
+| 报告 | 3 份 Lab 报告（26 / 29 / 36 页）+ 1 篇 9 页综述（77 篇引用） |
+| 面试 | 13 个作品故事、48 道追问、4 套计时模拟、2 份仿考试自测 |
+
+## 从哪里开始
+
+| 你的目标 | 打开 |
+| --- | --- |
+| 两周后面试，要一条完整路线 | [CURRICULUM.md](CURRICULUM.md)：九个模块，每个都有读、跑、记、讲、完成标准 |
+| 只有一个周末 | 下面的「开口的五句」和 [PORTFOLIO](interview/PORTFOLIO.md) 的 20 秒版，然后计时做一套 [MOCK](interview/MOCK.md) |
+| 系统学两门课 | [notes/](notes/README.md)（6.S184 L1–L5）和 [cme296/](cme296/README.md)（CME 296 八讲的读法） |
+| 看实验和原始数字 | [Lab 1](solutions/iap2026/lab1-odes-sdes/README.md)、[Lab 2](solutions/iap2026/lab2-flow-score/README.md)、[Lab 3](solutions/iap2026/lab3-dit-vae/README.md)、[toy suite](solutions/iap2026/toy-suite/README.md) |
+| 准备 CME 296 的闭卷考试 | [EXAMS](cme296/EXAMS.md) 和 [SELF-TEST](cme296/SELF-TEST.md) |
+
+## 课程地图
+
+| 模块 | 6.S184 | CME 296 | 实验 | 一个要记住的数 |
+| --- | --- | --- | --- | --- |
+| M1 ODE、SDE 与采样器 | L1 | 1、2 | Lab 1 | NFE 32：Heun-ODE 0.0032，反向 SDE 0.031 |
+| M2 Flow matching | L2 | 3 | Lab 2 | 损失下界 19.56，末损失 19.64，真实误差只有 0.113 |
+| M3 Score 与 SDE 采样 | L3-A | 2 | Lab 2 | `β²` 加权让小批量损失变异系数 1.94 → 0.047 |
+| M4 条件生成与 CFG | L3-B | 4 | Lab 3 | `w=3`：准确率 1.000，FD 4.93 → 86 |
+| M5 VAE 与潜空间 | L4 | 4 | Lab 3 | 潜变量不标准化 FD 1037，标准化后 47.4 |
+| M6 架构与规模 | L4 | 5 | Lab 3 | 无位置编码 FD 1709；同参数量 `p=8/4/2` FD 23.9 / 10.6 / 7.72 |
+| M7 训练生命周期 | — | 6 | Lab 2 | logit-normal 训 1000 步时 8 步 SW2 0.48 → 0.22，训满后打平 |
+| M8 评测 | — | 7 | Lab 2、3 | SW2 0.331 看似最好，precision 却只有 0.49 |
+| M9 离散与视频 | L5 | 8 | toy suite | 1 步揭开全部 token，相邻违规率 0.665 |
+
+每个模块的完整清单（读哪份笔记、跑哪条命令、讲哪个故事、哪道题的错答要能指出来）在 [CURRICULUM.md](CURRICULUM.md)。CME 296 第 6–8 讲里的 REPA、DPO / GRPO、LoRA、图像蒸馏、CLIPScore、视频，本仓库都没有跑过，只讲机制。
 
 ## 自己量出来的六个数
 
-37 个任务，3 个种子，CPU 上 19 分钟跑完。完整表格在 [RESULTS.md](solutions/iap2026/toy-suite/RESULTS.md)，故事讲法在 [PORTFOLIO](interview/PORTFOLIO.md)。
+toy suite：37 个任务，3 个种子，CPU 上 19 分钟跑完。完整表格在 [RESULTS.md](solutions/iap2026/toy-suite/RESULTS.md)，讲法在 [PORTFOLIO](interview/PORTFOLIO.md)。
 
 ![steps](solutions/iap2026/toy-suite/artifacts/figures/fig1_steps_vs_quality.png)
 
@@ -25,7 +61,7 @@
 
 ## Lab 1：ODE / SDE 与 Langevin
 
-[Lab 1 实现](solutions/iap2026/lab1-odes-sdes/README.md)包括 16 个测试、一份已执行的 notebook、606 个实验任务（309 个主体实验和 297 个后续任务）和 19 张图，另有一份 [26 页报告](reports/lab1/lab1_report.pdf)。报告最后一章是面试材料：推导速记、20 道问答、追问链、白板代码和静默 bug 清单。后续实验回答了四个原先开放的问题：score 缩水 10% 之后 SDE 胜过 Heun，按后验熵放步只在步数不够时有用，MALA 接受率在 `d^{-1/3}` 缩放下从 d=32 开始重合，各向同性高斯上看不到噪声级的维度效应。
+[Lab 1 实现](solutions/iap2026/lab1-odes-sdes/README.md)包括 16 个测试、一份已执行的 notebook、606 个实验任务（309 个主体实验和 297 个后续任务）和 19 张图，另有一份 [26 页报告](reports/lab1/lab1_report.pdf)。后续实验回答了四个原先开放的问题：score 缩水 10% 之后 SDE 胜过 Heun；按后验熵放步只在步数不够时有用；MALA 接受率在 `d^{-1/3}` 缩放下从 d=32 开始重合；各向同性高斯上看不到噪声级的维度效应。
 
 ![orders](solutions/iap2026/lab1-odes-sdes/artifacts/figures/fig03_orders.png)
 
@@ -45,7 +81,7 @@
 
 ## Lab 2：Flow Matching 与 Score Matching
 
-[Lab 2 实现](solutions/iap2026/lab2-flow-score/README.md)包括 16 个测试、一份已执行的 notebook（修复了 starter 中一个不报错的噪声 bug）、183 个实验任务和 14 张图，另有一份 [28 页报告](reports/lab2/lab2_report.pdf)。参照系是 GMM 下精确的边际速度与 score，所以能把损失拆成「下界 + 真实误差」，把网络误差和采样器误差分开。深度和训练步数与宽度同方向：小训练集上加深度或加步数会提高记忆，但不降低到真实棋盘的 sliced W2。
+[Lab 2 实现](solutions/iap2026/lab2-flow-score/README.md)包括 16 个测试、一份已执行的 notebook（修复了 starter 中一个不报错的噪声 bug）、207 个实验任务和 15 张图，另有一份 [29 页报告](reports/lab2/lab2_report.pdf)。参照系是 GMM 下精确的边际速度与 score，所以能把损失拆成「下界 + 真实误差」，把网络误差和采样器误差分开。最后一组实验对应 CME 296 第 6 讲：只改训练时间 `t` 的分布，比较均匀和 logit-normal。
 
 ![loss](solutions/iap2026/lab2-flow-score/artifacts/figures/fig02_loss_decomposition.png)
 
@@ -59,32 +95,33 @@
 | minibatch OT 去掉损失下界、拉直轨迹 | 损失 8.49 → 0.12；直线度 1.062 → 1.00007；1 步 SW2 2.74 → 0.119（噪声下限） |
 | CFM 的最优解记忆训练集，网络不一定 | 精确最优解 100% 记忆；网络 `N=16` 时 92.7%，`N=1024` 时与基线相同 |
 | 一轮 reflow 追上的是自己的多步 | 高斯源 1 步 SW2 2.69 → 0.150，该模型 128 步是 0.136；circles 源 128 步 0.191 → 0.222 |
-| 加宽只增加记忆 | N=64：宽 16 记忆 7.3%，宽 256 记忆 56.7%；同一组训练点上 sliced W2 不动 |
 | 超额记忆只由 N/宽度 决定 | 4 个 N × 3 个宽度 × 3 个种子：N/宽度 = 1/16 时 0.958，1 时 0.11–0.17，≥16 时 ≤0 |
 | 换算 score 不能用到数据端 | 全程换算 MMD² 0.0104，全程用 score 网络 0.0024 |
+| logit-normal 时间采样的收益取决于训练预算 | 训 1000 步：8 步 SW2 0.480 → 0.222；训 8000 步：128 步 0.135 对 0.133，打平 |
+| `t` 偏向一端，另一端变差，指标还会分歧 | 偏数据端：precision 0.919 最高，SW2 0.174 更差；训 1000 步时 SW2 0.331 而 precision 0.49 |
 
 ![coupling](solutions/iap2026/lab2-flow-score/artifacts/figures/fig07_coupling.png)
 
-![memo](solutions/iap2026/lab2-flow-score/artifacts/figures/fig08_memorisation.png)
+![tdist](solutions/iap2026/lab2-flow-score/artifacts/figures/fig15_tdist.png)
 
 ## Lab 3：CFG、DiT、VAE 与潜空间 Flow Matching
 
-[Lab 3 实现](solutions/iap2026/lab3-dit-vae/README.md)包括 17 个测试、在 CPU 上以缩减步数跑通全部单元的 notebook、GMM 上的闭式 CFG 实验、36 个主体 GPU 训练任务（22 个像素 DiT、6 个 VAE、8 个潜空间 DiT），以及 28 个后续任务：小训练集记忆（两种容量、四个 N、两个种子）、小模型五档步数、EMA 衰减。16 张图，另有一份 [Lab 3 报告](reports/lab3/lab3_report.pdf)。图像指标用一个测试准确率 99.48% 的 MNIST 分类器：类别准确率、分类器特征上的 FD、类内多样性、最近训练样本距离比。1.25M 参数的模型在 N=300 时离开复制区，7.3M 的模型要到 N=3000，两个种子一致。`N=100` 上复制比例从 5000 步的 0.13 升到 10000 步的 0.76，和 FD 下降是同一段训练。EMA 衰减 0.9999 在 1 万步上 FD 为 2303：半衰期约 6931 步，初始化还占 0.37。
+[Lab 3 实现](solutions/iap2026/lab3-dit-vae/README.md)包括 17 个测试、在 CPU 上以缩减步数跑通全部单元的 notebook、GMM 上的闭式 CFG 实验、36 个主体 GPU 训练任务（22 个像素 DiT、6 个 VAE、8 个潜空间 DiT），以及 28 个后续任务（小训练集记忆、小模型步数、EMA 衰减）。16 张图，另有一份 [36 页报告](reports/lab3/lab3_report.pdf)。图像指标用一个测试准确率 99.48% 的 MNIST 分类器：类别准确率、分类器特征上的 FD（不是 Inception FID，真实数据下限 3.44）、类内多样性、最近训练样本距离比。
 
 ![gmm](solutions/iap2026/lab3-dit-vae/artifacts/figures/fig01_gmm_cfg.png)
 
 | 结论 | 数字 |
 | --- | --- |
 | CFG 采到的不是 `p(x\|y)^w p(x)^{1−w}` | GMM 分量分离时倾斜分布就是 `p(x\|y)`（类内标准差比 1.00）；CFG 在 `w=3` 时 0.71，并把模态推离其他类 |
-| 以类内尺度为单位，CFG 的作用与分量方差无关 | `s` 从 0.05 到 1.2，`w=3` 的收缩比都在 0.70–0.71；推导见报告附录 |
 | guidance 的代价来自高噪声区间 | MNIST `w=3`：只在 `t<0.2` 用 guidance 时 FD 81.4（全程 86.2）；只在 `[0.2,0.5)` 用时 FD 7.97、准确率 0.992 |
-| MNIST 上 `w=1` 的 FD 最低，`w>1` 的 FD 几乎全部来自多样性收缩 | 主模型 FD 4.93（真实数据下限 3.44），`w=3` 时 86，多样性 1.02 → 0.78 |
+| `w>1` 的 FD 几乎全部来自多样性收缩 | 主模型 `w=1` FD 4.93，`w=3` 时 86，多样性 1.02 → 0.78 |
 | EMA 有用，但衰减必须短于训练长度 | 主模型 `w=1`：FD 18.5 → 4.93。6 层、1 万步：不用 EMA 25.7，0.999 为 9.97，0.9999 为 2303 |
 | 同 NFE 下 Heun 更好，1 步时失败 | NFE 64：82.7 对 89.2；Heun 1 步 FD 1210 |
 | 调制优于加性，零初始化在 6 层时测不出差别；没有位置编码就不能生成 | FD 10.3 / 10.2 / 18.9；无位置编码 1709 |
 | FD 随 GFLOPs 单调下降，参数量不是合适的规模变量 | 0.058 → 2.82 GFLOPs，FD 277 → 5.40；参数相同的三种 patch size FD 差 3 倍 |
 | 同一 `β` 下潜通道越少重建越好 | 共享标量后验方差，KL 价格随潜维数增长：128 通道 MSE 0.212，4 通道 0.033 |
 | 潜变量不标准化，潜空间 DiT 忽略标签 | FD 1037、准确率 0.099；逐通道标准化后 47.4；4 通道潜空间 7.8 |
+| 小训练集上的复制区由容量决定 | 1.25M 参数在 N=300 离开复制区，7.3M 要到 N=3000，两个种子一致 |
 
 ![sweep](solutions/iap2026/lab3-dit-vae/artifacts/figures/fig04_cfg_sweep.png)
 
@@ -92,14 +129,26 @@
 
 ![ldm](solutions/iap2026/lab3-dit-vae/artifacts/figures/fig11_ldm.png)
 
+## CME 296：没有作业，怎么学
+
+| 材料 | 做什么 |
+| --- | --- |
+| [README](cme296/README.md)、[SYLLABUS](cme296/SYLLABUS.md) | 八讲的日期、幻灯片链接，以及每讲在本仓库读哪份笔记 |
+| [NOTATION](cme296/NOTATION.md) | DDPM、6.S184、SD3 三套时间轴的对照，score 与 ε 的换算 |
+| [第 5 讲](cme296/lecture-05-architectures.md) … [第 8 讲](cme296/lecture-08-frontiers.md) | 架构、训练生命周期、评测、前沿的原创笔记，机制和本仓库的实测分开写 |
+| [EXAMS](cme296/EXAMS.md) | 期中、期末每块考什么，先读什么，能引用哪些数。试卷只放链接 |
+| [SELF-TEST](cme296/SELF-TEST.md) | 两份仿考试格式（4 块 × 25 分）的原创卷子，答案只用本仓库的数字 |
+
+第 1–4 讲和 6.S184 是同一套数学，直接读 `notes/`。第 6 讲的 logit-normal 时间采样在 Lab 2 第 13 节有一组二维实验，其余后半门课的内容在本仓库只讲机制。
+
 ## 四份 LaTeX 报告
 
 | 报告 | 内容 |
 | --- | --- |
-| [Lab 1 报告](reports/lab1/lab1_report.pdf) | 中文，ctexart，26 页：实现、作业问答、19 张图逐图讲解、面试材料一章、附录推导 |
-| [Lab 2 报告](reports/lab2/lab2_report.pdf) | 中文，ctexart，28 页：实现、作业问答与 starter bug、14 张图逐图讲解、面试材料一章（问答、追问链、白板代码、静默 bug）、附录推导 |
-| [Lab 3 报告](reports/lab3/lab3_report.pdf) | 中文，ctexart，36 页：实现与 15 个编程题、GMM 上 CFG 的闭式分析、像素 DiT / VAE / 潜空间 DiT、小训练集记忆、步数与 EMA、面试材料一章、附录推导 |
-| [面试向知识综述](reports/survey/survey.pdf) | IEEE Transactions 双栏，9 页，77 篇引用：从 SDE、flow matching、score、CFG、潜空间、快速采样、离散生成、评测到工程排错，附高频问答和静默 bug 表 |
+| [Lab 1 报告](reports/lab1/lab1_report.pdf) | 中文，26 页：实现、作业问答、19 张图逐图讲解、面试材料一章、附录推导 |
+| [Lab 2 报告](reports/lab2/lab2_report.pdf) | 中文，29 页：实现、作业问答与 starter bug、15 张图逐图讲解（含训练时间分布）、面试材料一章、附录推导 |
+| [Lab 3 报告](reports/lab3/lab3_report.pdf) | 中文，36 页：15 个编程题、GMM 上 CFG 的闭式分析、像素 DiT / VAE / 潜空间 DiT、小训练集记忆、步数与 EMA、面试材料一章 |
+| [面试向知识综述](reports/survey/survey.pdf) | IEEE 双栏，9 页，77 篇引用：从 SDE、flow matching、score、CFG、潜空间、快速采样、离散生成、评测到工程排错 |
 
 源文件和编译方法见 [`reports/`](reports/README.md)。
 
@@ -115,44 +164,48 @@
 | 条件 | `ũ=(1−w)u_∅+w u_y`。`w=1` 时回到条件场。`u_y=3, u_∅=1, w=2` 得到 5。 | [L3-B](notes/lecture-03b-classifier-free-guidance.md) | `test_cfg_linear_combination` |
 | 离散 | 速率矩阵每行和为 0。`α=t` 时错误 token 的跳转速率是 `1/(1−t)`，`t=0.9` 时是 10，还没跳的概率是 0.1。 | [L5](notes/lecture-05-discrete-flow-matching.md) | `test_discrete_mixture_rate_and_survival` |
 
-OU 的稳态方差是 `σ²/(2θ)`。600×1000 的 RGB 图是 1,800,000 维，所以 Lecture 04 把 flow 放到 VAE 潜空间里做。玩具上同一个网络，在 64 维原空间和 2 维 PCA 潜空间里训练，质量差 5 倍（0.210 对 0.042），每步训练时间却只差 15%。
+再补两句 CME 296 的：DDPM 的 `x_0` 是干净数据，本仓库的 `t=0` 是噪声，读图先翻轴；`1024²` 的图在 `f=8`、`p=2` 时是 4096 个 token，像素空间同样的 patch 是 262144 个。
 
 ## 按岗位准备
 
 | 岗位 | 先讲 | 再写 | 再答 |
 | --- | --- | --- | --- |
-| 算法 | 故事 2、3 | [CODING](interview/CODING.md) 第 1、4 节 | [MOCK](interview/MOCK.md) A 套 |
+| 算法 | 故事 2、3、7 | [CODING](interview/CODING.md) 第 1、4 节 | [MOCK](interview/MOCK.md) A 套 |
 | 系统 / 推理 | 故事 4、6 | [SYSTEM-DESIGN](interview/SYSTEM-DESIGN.md) 成本乘积 | MOCK B 套 |
-| 研究 | 故事 5，以及每条的「不能推出」 | [PAPERS](interview/PAPERS.md) | MOCK C 套 |
+| 研究 | 故事 5、8、9，以及每条的「不能推出」 | [PAPERS](interview/PAPERS.md) | MOCK C 套 |
+| 多模态 / 文生图 | 故事 11、12、13 | [QUESTION-BANK](interview/QUESTION-BANK.md) Q36–Q48 | MOCK D 套、[SELF-TEST](cme296/SELF-TEST.md) 卷二 |
 
-只有一个周末的话：周六把上面五句话和六个数各讲一遍，并且不看稿写出 CODING 的六段代码；周日按 MOCK 的一套计时自测，答不上来的题去 [QUESTION-BANK](interview/QUESTION-BANK.md) 和对应笔记补。
+每个故事练三个长度：20 秒、90 秒（STAR）、5 分钟（加图和追问）。回答固定三句：机制是什么，我量到多少，这个数不能推出什么。
 
 ## 复现
 
 ```bash
 python notes/check_notes.py
 python -m pytest -q experiments/checks solutions/iap2026/toy-suite/tests solutions/iap2026/lab1-odes-sdes/tests solutions/iap2026/lab2-flow-score/tests solutions/iap2026/lab3-dit-vae/tests
-cd solutions/iap2026/toy-suite
-python run_experiments.py          # 约 20 分钟，8 进程
-python make_figures.py
+cd solutions/iap2026/lab2-flow-score
+python run_experiments.py --only tdist --workers 8   # CME 296 第 6 讲的实验，8 核约 2 分钟
+python make_figures.py fig_tdist
 ```
 
-Windows 上可以直接运行 `scripts/run-all-tests.ps1` 和 `scripts/check-repo.ps1`。如果汇总结果里混进了 `--quick` 的冒烟结果，后者会报错。
+各 Lab 的完整命令在各自的 README。Windows 上可以直接运行 `scripts/run-all-tests.ps1` 和 `scripts/check-repo.ps1`；后者检查必需文件、starter 快照大小、`--quick` 冒烟结果没有混进汇总，以及 `cme296/` 里没有复制进来的 PDF。每次实验的硬件和日期记在 [VERIFICATION.md](VERIFICATION.md)。
 
 ## 材料放在哪
 
 | 要找什么 | 打开 |
 | --- | --- |
+| 分阶段的学习与面试路线 | [CURRICULUM.md](CURRICULUM.md) |
 | 作品集、白板代码、系统设计、模拟面试、题库 | [`interview/`](interview/README.md) |
-| 实现、实验、图、原始数字 | [`solutions/iap2026/toy-suite/`](solutions/iap2026/toy-suite/README.md) |
-| Lab 1 实现与实验 | [`solutions/iap2026/lab1-odes-sdes/`](solutions/iap2026/lab1-odes-sdes/README.md) |
-| Lab 2 实现与实验 | [`solutions/iap2026/lab2-flow-score/`](solutions/iap2026/lab2-flow-score/README.md) |
-| Lab 3 实现与实验 | [`solutions/iap2026/lab3-dit-vae/`](solutions/iap2026/lab3-dit-vae/README.md) |
+| 6.S184 每讲的推导 | [`notes/`](notes/README.md)，L1 到 L5 |
+| CME 296 的课表、记号、考试地图、第 5–8 讲、自测 | [`cme296/`](cme296/README.md) |
+| toy suite 实现与实验 | [`solutions/iap2026/toy-suite/`](solutions/iap2026/toy-suite/README.md) |
+| Lab 1 / 2 / 3 实现与实验 | [`lab1-odes-sdes/`](solutions/iap2026/lab1-odes-sdes/README.md)、[`lab2-flow-score/`](solutions/iap2026/lab2-flow-score/README.md)、[`lab3-dit-vae/`](solutions/iap2026/lab3-dit-vae/README.md) |
 | LaTeX 报告与综述 | [`reports/`](reports/README.md) |
-| 每讲的推导 | [`notes/`](notes/README.md)，L1 到 L5 |
-| 官方 starter | [`assignments/`](assignments/README.md) |
-| 幻灯片 | [`slides/iap2026/`](slides/iap2026/) |
-| 上游 commit | [UPSTREAM.md](UPSTREAM.md) |
+| 6.S184 官方 starter（只读） | [`assignments/`](assignments/README.md) |
+| 6.S184 幻灯片 | [`slides/iap2026/`](slides/iap2026/) |
+| 上游 commit 与许可 | [UPSTREAM.md](UPSTREAM.md) |
+| 进度与验证记录 | [PROGRESS.md](PROGRESS.md)、[VERIFICATION.md](VERIFICATION.md) |
 | 论文索引 | [`experiments/`](experiments/README.md) |
 
-三份 Lab starter 都在 `assignments/iap2026/starter/`，对应上游 commit `0a9f2e35fae086510d9d507f024abdcf4511ec74`。官方完整解答不放进本仓库。
+三份 Lab starter 都在 `assignments/iap2026/starter/`，对应上游 commit `0a9f2e35fae086510d9d507f024abdcf4511ec74`。官方完整解答不放进本仓库。CME 296 的幻灯片和试卷只放链接。
+
+作者：[ShaneLiu04](https://github.com/ShaneLiu04)

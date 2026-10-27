@@ -43,12 +43,15 @@
 - 实验：https://github.com/eje24/iap-diffusion-labs/tree/2026
 - 固定 commit 与文件清单：[UPSTREAM.md](../UPSTREAM.md)
 
+CME 296 的第 1–4 讲用上面的课程索引。第 5–8 讲和 DDPM 时间轴在 [cme296](../cme296/README.md)，不另写一套 flow 代码。
+
 ## 辅助导航
 
 - [术语与公式对照](GLOSSARY.md)
 - [按时间预算的阅读顺序](READING-ROADMAP.md)
 - [论文索引](../experiments/README.md)
 - [三份 Lab 的分工](../assignments/README.md)
+- [CME 296](../cme296/README.md)
 
 ## 笔记使用法
 

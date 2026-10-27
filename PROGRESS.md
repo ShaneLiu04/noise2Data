@@ -35,7 +35,8 @@
 - [x] 前 39 个实验任务、8 张图：损失分解、各 `t` 的 score 误差、SDE 的 `σ` 与噪声 schedule、乘积噪声 bug、schedule 与少步数、OT 耦合、记忆与泛化
 - [x] [Lab 2 报告](reports/lab2/lab2_report.pdf)（含面试章节），综述同步补充
 - [x] 面试追问的三组实验（24 个任务）：一轮 reflow、宽度对记忆、按时间选择 score；写进报告、作品集故事 7–10 和题库 Q21–Q25
-- [x] N × 宽度、深度、训练步数：超额记忆同方向；Lab 2 共 183 个任务、14 张图
+- [x] N × 宽度、深度、训练步数：超额记忆同方向
+- [x] 训练时间 `t` 的分布（CME 296 第 6 讲，24 个任务）：logit-normal 的收益取决于训练预算，偏向一端时另一端变差，SW2 与 precision 分歧；Lab 2 共 207 个任务、15 张图
 
 ## Lab 3（[实现](solutions/iap2026/lab3-dit-vae/README.md)）
 
@@ -46,17 +47,27 @@
 - [x] 另有 28 个 GPU 任务：小训练集两个种子、小模型五档步数、EMA 衰减；16 张图写进报告
 - [x] [Lab 3 报告](reports/lab3/lab3_report.pdf)（含面试章节）；题库 Q26–Q35、作品集故事 11–12、公式卡同步补充
 
+## CME 296（[入口](cme296/README.md)）
+
+- [x] 课表、幻灯片链接、记号对照。没有作业，期中和期末只做索引，不转载试卷
+- [x] 第 1–4 讲指向已有的 L1、L2、L3-A、L3-B、L4
+- [x] 第 5–8 讲：架构、训练生命周期、评测、视频与离散文本
+- [x] 第 6 讲的 logit-normal 时间采样：Lab 2 第 13 节的二维实验，写进报告、第 6 / 7 讲笔记和综述
+- [x] 原创自测 [SELF-TEST](cme296/SELF-TEST.md)：两份 4×25 分的卷子，答案只用本仓库的数字
+- [ ] 偏好学习、图像蒸馏、CLIPScore、文本条件 DiT、视频没有在本仓库跑过
+
 ## 面试出口
 
-- [x] [作品集](interview/PORTFOLIO.md)：十二个故事（toy suite 1–6、Lab 2 7–10、Lab 3 11–12），每个包括 20 秒版、STAR、配图和「不能推出」
-- [x] [白板编码](interview/CODING.md)、[系统设计](interview/SYSTEM-DESIGN.md)、[模拟面试](interview/MOCK.md)、[论文](interview/PAPERS.md)
-- [x] [公式卡](interview/FORMULAS.md)、[问答](interview/COURSE-QA.md)、[题库 Q1–Q35](interview/QUESTION-BANK.md)、[工程](interview/ENGINEERING.md)
+- [x] [学习路线](CURRICULUM.md)：两门课合成九个模块，每个都有读、跑、记、讲和完成标准；三种时间安排、四类岗位
+- [x] [作品集](interview/PORTFOLIO.md)：十三个故事（toy suite 1–6、Lab 2 7–10 与 13、Lab 3 11–12），每个包括 20 秒版、STAR、配图和「不能推出」
+- [x] [白板编码](interview/CODING.md)、[系统设计](interview/SYSTEM-DESIGN.md)、[模拟面试](interview/MOCK.md) A–D 四套、[论文](interview/PAPERS.md)
+- [x] [公式卡](interview/FORMULAS.md)、[问答](interview/COURSE-QA.md)、[题库 Q1–Q48](interview/QUESTION-BANK.md)、[工程](interview/ENGINEERING.md)
 
 ## 还没做
 
 - [ ] Lab 3：GPU 上以完整步数执行 notebook
 - [ ] Lab 2：两个 score 头联合训练、损失权重随 `t` 变化；图像上匹配参数量的深度对宽度还没做（二维上宽度、深度、步数已分开测）
-- [ ] 余弦 schedule 的优势在调整时间网格后是否还在
+- [ ] 余弦 schedule 的优势在调整时间网格后是否还在；logit-normal 训练配上分位点采样网格是否还有收益
 - [ ] 128 步时 SDE 略差于 ODE 的原因（对 score 换算做消融）
 - [ ] 离散实验换成带注意力的后验网络
 - [ ] Generator matching 作为 L2 与 L5 的共同语言，补一页对照

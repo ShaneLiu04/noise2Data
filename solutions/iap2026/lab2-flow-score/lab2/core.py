@@ -270,10 +270,23 @@ class MLPField(torch.nn.Module):
 # --------------------------------------------------------------------------- losses
 
 
-def cfm_loss(model, path, batch_size, generator=None, t_max=1.0, coupling=None):
+def sample_time(batch_size, generator=None, t_max=1.0, t_dist=None):
+    """Training times in [0, t_max). `t_dist=("logit_normal", m, s)` draws sigmoid(m + s n) as in SD3.
+
+    t = 0 is noise here, so m < 0 puts more mass near the noise end and m > 0 near the data end.
+    """
+    if t_dist is None or t_dist[0] == "uniform":
+        return torch.rand(batch_size, 1, generator=generator) * t_max
+    if t_dist[0] == "logit_normal":
+        _, m, s = t_dist
+        return torch.sigmoid(m + s * torch.randn(batch_size, 1, generator=generator)) * t_max
+    raise ValueError(f"unknown t_dist {t_dist!r}")
+
+
+def cfm_loss(model, path, batch_size, generator=None, t_max=1.0, coupling=None, t_dist=None):
     """Monte-Carlo conditional flow matching loss. `coupling(x0, z)` may re-pair a minibatch (e.g. OT)."""
     z = path.data.sample(batch_size, generator=generator)
-    t = torch.rand(batch_size, 1, generator=generator) * t_max
+    t = sample_time(batch_size, generator, t_max, t_dist)
     if isinstance(path, LinearPath):
         x0 = path.source.sample(batch_size, generator=generator)
         if coupling is not None:
