@@ -1,0 +1,119 @@
+:root {
+  --ink: #0a0e15;
+  --ink2: #111824;
+  --line: rgba(243, 234, 215, 0.12);
+  --cream: #f3ead7;
+  --muted: #8f97a6;
+  --gold: #d9a85a;
+  --teal: #5ec4b6;
+  --amber: #e8b45a;
+  --coral: #e0734f;
+  --serif: "Playfair Display", "Noto Serif SC", serif;
+  --cjk-serif: "Noto Serif SC", serif;
+  --sans: "Noto Sans SC", sans-serif;
+  --mono: "JetBrains Mono", "Noto Sans SC", monospace;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { background: var(--ink); }
+body { -webkit-font-smoothing: antialiased; color: var(--cream); font-family: var(--sans);
+  font-variant-numeric: lining-nums; font-feature-settings: "lnum" 1; }
+b { color: var(--cream); font-weight: 700; }
+.grad { background: linear-gradient(100deg, var(--teal) 0%, #cfd9b8 45%, var(--amber) 75%, var(--coral) 100%);
+  -webkit-background-clip: text; background-clip: text; color: transparent; }
+.mono { font-family: var(--mono); letter-spacing: 0.18em; text-transform: uppercase; }
+.gold { color: var(--gold); }
+.teal { color: var(--teal); }
+.amber { color: var(--amber); }
+.muted { color: var(--muted); }
+
+.bg { position: absolute; inset: 0; overflow: hidden;
+  background:
+    radial-gradient(ellipse 60% 55% at 78% 40%, rgba(94, 196, 182, 0.10), transparent 70%),
+    radial-gradient(ellipse 50% 60% at 12% 85%, rgba(232, 180, 90, 0.08), transparent 70%),
+    linear-gradient(180deg, #0c111a 0%, #080b11 100%); }
+.bg::before { content: ""; position: absolute; inset: 0;
+  background-image: linear-gradient(var(--line) 1px, transparent 1px),
+                    linear-gradient(90deg, var(--line) 1px, transparent 1px);
+  background-size: 32px 32px; opacity: 0.22;
+  mask-image: radial-gradient(ellipse 80% 80% at 60% 45%, #000 30%, transparent 85%); }
+.bg::after { content: ""; position: absolute; inset: 0; opacity: 0.05;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='3'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>"); }
+
+/* ---------- README cover, 1024 x 512 ---------- */
+.cover { position: relative; width: 1024px; height: 512px; overflow: hidden; }
+.cover .top { position: absolute; left: 44px; right: 44px; top: 26px; height: 26px;
+  display: flex; justify-content: space-between; align-items: center;
+  border-bottom: 1px solid var(--line); padding-bottom: 12px; font-size: 10px; }
+.cover .top .brand { font-family: var(--serif); font-weight: 700; letter-spacing: 0.14em; font-size: 12px; color: var(--cream); }
+.cover .top .sep { color: var(--muted); margin: 0 10px; }
+.cover .kicker { position: absolute; left: 44px; top: 76px; font-size: 9.5px; letter-spacing: 0.32em; }
+.cover h1 { position: absolute; left: 40px; top: 84px; font-family: var(--serif); font-weight: 900;
+  font-size: 124px; line-height: 1; letter-spacing: -0.01em; }
+.cover h1 .six { color: var(--cream); }
+.cover .rule { position: absolute; left: 44px; top: 222px; width: 400px; display: flex; align-items: center; gap: 12px; }
+.cover .rule i { flex: 1; height: 1px; background: linear-gradient(90deg, var(--gold), rgba(217,168,90,0.1)); }
+.cover .rule span { font-size: 9px; letter-spacing: 0.28em; color: var(--muted); }
+.cover .pre { position: absolute; left: 44px; top: 250px; font-family: var(--cjk-serif); font-size: 22px; font-weight: 500; color: #d8d2c4; }
+.cover .head { position: absolute; left: 44px; top: 282px; font-family: var(--cjk-serif); font-size: 40px; font-weight: 900; letter-spacing: 0.04em; }
+.cover .desc { position: absolute; left: 44px; top: 352px; width: 520px; font-size: 12.5px; line-height: 1.8; color: #b9bfca; }
+.cover .stats { position: absolute; left: 44px; top: 412px; display: flex; }
+.cover .stat { padding-right: 30px; margin-right: 28px; border-right: 1px solid var(--line); }
+.cover .stat:last-child { border: 0; }
+.cover .stat .n { font-family: var(--serif); font-weight: 900; font-size: 34px; line-height: 1; color: var(--cream); }
+.cover .stat .u { font-family: var(--mono); font-size: 7.5px; letter-spacing: 0.22em; color: var(--gold); margin-left: 6px; vertical-align: 6px; }
+.cover .stat .c { font-size: 11px; color: var(--muted); margin-top: 6px; }
+.cover .foot { position: absolute; left: 44px; right: 44px; bottom: 18px; display: flex;
+  justify-content: space-between; font-size: 8.5px; color: #5d6574; }
+.cover .panel { position: absolute; right: 44px; top: 70px; width: 384px; height: 330px;
+  border: 1px solid rgba(243,234,215,0.14); border-radius: 14px;
+  background: linear-gradient(160deg, rgba(20,28,40,0.85), rgba(10,14,21,0.6));
+  box-shadow: 0 30px 60px rgba(0,0,0,0.45), inset 0 1px 0 rgba(255,255,255,0.05); }
+.cover .panel::before { content: ""; position: absolute; left: 30px; right: 30px; top: -1px; height: 1px;
+  background: linear-gradient(90deg, transparent, var(--gold), transparent); }
+.cover .panel .ph { position: absolute; left: 18px; right: 18px; top: 16px; display: flex; justify-content: space-between; font-size: 8px; }
+.cover .panel .eq { font-family: var(--serif); font-style: italic; font-size: 12px; letter-spacing: 0; text-transform: none; color: #d8d2c4; }
+.cover .panel .plot { position: absolute; left: 14px; top: 44px; }
+.cover .panel .ax { position: absolute; left: 18px; right: 18px; bottom: 14px; display: flex; justify-content: space-between; font-size: 8px; }
+.cover .panel .lab { position: absolute; font-size: 10px; font-family: var(--sans); padding: 2px 7px; border-radius: 4px;
+  background: rgba(10,14,21,0.8); border: 1px solid var(--line); }
+
+/* ---------- share cards, 1080 x 1440 ---------- */
+.card { position: relative; width: 1080px; height: 1440px; overflow: hidden; }
+.card .wrap { position: absolute; inset: 0; padding: 64px 84px 0; }
+.card .top { display: flex; justify-content: space-between; align-items: center; font-size: 19px;
+  padding-bottom: 22px; border-bottom: 1px solid var(--line); }
+.card .top .brand { font-family: var(--serif); font-weight: 700; letter-spacing: 0.12em; font-size: 22px; }
+.card .top .pg { font-family: var(--serif); font-size: 24px; letter-spacing: 0.06em; }
+.card .top .pg em { font-style: normal; color: var(--muted); }
+.card .foot { position: absolute; left: 84px; right: 84px; bottom: 48px; display: flex; justify-content: space-between;
+  font-size: 17px; color: #5d6574; border-top: 1px solid var(--line); padding-top: 20px; }
+.card .eyebrow { margin-top: 48px; font-size: 20px; letter-spacing: 0.3em; }
+.card h2 { margin-top: 16px; font-family: var(--cjk-serif); font-weight: 900; font-size: 72px; line-height: 1.22; letter-spacing: 0.02em; }
+.card .lead { margin-top: 22px; font-size: 28px; line-height: 1.65; color: #b9bfca; }
+
+.metric { padding: 26px 0 24px; border-bottom: 1px solid var(--line); }
+.metric:last-child { border-bottom: 0; }
+.metric .lbl { font-size: 18px; letter-spacing: 0.2em; }
+.metric .big { margin-top: 10px; display: flex; align-items: center; gap: 26px;
+  font-family: var(--serif); font-weight: 900; font-size: 78px; line-height: 1; }
+.metric .big svg { flex: none; }
+.metric .cap { margin-top: 14px; font-size: 29px; font-weight: 700; }
+.metric .note { margin-top: 6px; font-size: 22px; color: var(--muted); line-height: 1.5; }
+
+.chip { display: inline-block; font-size: 22px; padding: 8px 18px; border-radius: 999px;
+  border: 1px solid rgba(217,168,90,0.45); color: var(--amber); margin: 0 12px 12px 0; }
+.box { border: 1px solid rgba(243,234,215,0.14); border-radius: 22px;
+  background: linear-gradient(160deg, rgba(22,30,44,0.8), rgba(12,16,24,0.55)); }
+
+/* paper variant */
+.paper .bg { background: radial-gradient(ellipse 70% 50% at 80% 10%, rgba(217,168,90,0.16), transparent 70%), #f4ede0; }
+.paper .bg::before { opacity: 0.0; }
+.paper .bg::after { opacity: 0.08; }
+.paper { color: #16202e; --line: rgba(22,32,46,0.14); --muted: #7a7266; }
+.paper b { color: #16202e; }
+.paper .top .brand, .paper h2 { color: #16202e; }
+.paper .lead { color: #4d4a44; }
+.paper .foot { color: #9a9184; }
+.paper .metric .big { color: #16202e; }
+.paper .red { color: #b5432a; }
+.paper .gold { color: #a87a2e; }

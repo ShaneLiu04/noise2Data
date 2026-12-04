@@ -1,5 +1,9 @@
 # 扩散与大视觉模型：面向面试的 6.S184 + CME 296 学习仓库
 
+<p align="center">
+  <img src="assets/mit-6s184-cover.jpg" alt="MIT 6.S184 × CME 296 · 面向面试的扩散与大视觉模型" width="100%">
+</p>
+
 这个仓库把 MIT 6.S184（Flow Matching and Diffusion Models）和 Stanford CME 296（Diffusion and Large Vision Models）放在一套实现里，目标是面试：公式能当场推，代码能白板写，成本能口算，每个结论都能说出「我量过多少」和「这个数不能推出什么」。
 
 两门课分工明确。6.S184 提供统一的数学框架和三份编程作业，本仓库的全部实测都来自它们。CME 296 没有作业，它补上 DDPM 记号、架构、训练生命周期、评测和视频。本仓库用笔记、考试地图、原创自测，以及一组自己设计的 [CME 296 实验](solutions/cme296-labs/README.md)（蒸馏、偏好微调、文本条件、CLIPScore、REPA、LoRA、视频）来接住它。两门课的时间轴相反，读之前先看 [cme296/NOTATION.md](cme296/NOTATION.md)。
@@ -218,7 +222,7 @@ python run_image.py --workers 4 --threads 2       # 图像实验，CPU 约 3 小
 python make_figures.py
 ```
 
-各 Lab 的完整命令在各自的 README。Windows 上可以直接运行 `scripts/run-all-tests.ps1` 和 `scripts/check-repo.ps1`；后者检查必需文件、starter 快照大小、`--quick` 冒烟结果没有混进汇总，以及 `cme296/` 里没有复制进来的 PDF。每次实验的硬件和日期记在 [VERIFICATION.md](VERIFICATION.md)。
+各 Lab 的完整命令在各自的 README。Windows 上可以直接运行 `scripts/run-all-tests.ps1` 和 `scripts/check-repo.ps1`；后者检查必需文件、starter 快照大小、`--quick` 冒烟结果没有混进汇总，以及 `cme296/` 里没有复制进来的 PDF。每次实验的硬件和日期记在 [VERIFICATION.md](VERIFICATION.md)。封面和 [`assets/xiaohongshu/`](assets/xiaohongshu/) 里的九张分享图由 `python scripts/cover/render.py` 生成，右侧轨迹是精确边缘速度场的 Euler 解，卡片上的数字都取自本 README。
 
 ## 材料放在哪
 
