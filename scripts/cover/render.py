@@ -29,7 +29,7 @@ ROOT = HERE.parents[1]
 FAMILIES = ("Playfair+Display:ital,wght@0,700;0,900;1,500", "Noto+Serif+SC:wght@500;700;900",
             "Noto+Sans+SC:wght@400;500;700", "JetBrains+Mono:wght@500")
 UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Safari/537.36"
-URL = "gitee.com/liu-xingyan04/mit-6s184"
+URL = "github.com/ShaneLiu04"
 TOTAL = 10
 
 
@@ -357,7 +357,7 @@ def c10():
 <div class="mono gold" style="margin-top:28px;font-size:18px">怎么用</div>
 <div style="margin-top:6px">{rt}</div>
 <div class="box" style="margin-top:28px;padding:26px 36px;display:flex;justify-content:space-between;align-items:center">
-  <div><div class="mono muted" style="font-size:16px">Gitee · 开源 · MIT License</div>
+  <div><div class="mono muted" style="font-size:16px">GitHub · 开源 · MIT License</div>
   <div style="margin-top:10px;font-family:var(--mono);font-size:30px" class="grad">{URL}</div></div>
   <div style="font-size:52px" class="amber">↗</div></div>
 <p style="margin-top:16px;font-size:18px;color:#5d6574">与 MIT、Stanford 及课程团队无隶属关系。解答从头写，不收录官方解答。</p>"""
