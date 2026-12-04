@@ -47,8 +47,8 @@ b { color: var(--cream); font-weight: 700; }
 .cover .top .brand { font-family: var(--serif); font-weight: 700; letter-spacing: 0.14em; font-size: 12px; color: var(--cream); }
 .cover .top .sep { color: var(--muted); margin: 0 10px; }
 .cover .kicker { position: absolute; left: 44px; top: 76px; font-size: 9.5px; letter-spacing: 0.32em; }
-.cover h1 { position: absolute; left: 40px; top: 84px; font-family: var(--serif); font-weight: 900;
-  font-size: 124px; line-height: 1; letter-spacing: -0.01em; }
+.cover h1 { position: absolute; left: 40px; top: 96px; font-family: var(--serif); font-weight: 900;
+  font-size: 100px; line-height: 1; letter-spacing: -0.02em; white-space: nowrap; }
 .cover h1 .six { color: var(--cream); }
 .cover .rule { position: absolute; left: 44px; top: 222px; width: 400px; display: flex; align-items: center; gap: 12px; }
 .cover .rule i { flex: 1; height: 1px; background: linear-gradient(90deg, var(--gold), rgba(217,168,90,0.1)); }
@@ -82,7 +82,7 @@ b { color: var(--cream); font-weight: 700; }
 .card .wrap { position: absolute; inset: 0; padding: 64px 84px 0; }
 .card .top { display: flex; justify-content: space-between; align-items: center; font-size: 19px;
   padding-bottom: 22px; border-bottom: 1px solid var(--line); }
-.card .top .brand { font-family: var(--serif); font-weight: 700; letter-spacing: 0.12em; font-size: 22px; }
+.card .top .brand { font-family: var(--serif); font-weight: 700; letter-spacing: 0.04em; font-size: 24px; text-transform: none; }
 .card .top .pg { font-family: var(--serif); font-size: 24px; letter-spacing: 0.06em; }
 .card .top .pg em { font-style: normal; color: var(--muted); }
 .card .foot { position: absolute; left: 84px; right: 84px; bottom: 48px; display: flex; justify-content: space-between;

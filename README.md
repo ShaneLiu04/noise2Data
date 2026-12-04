@@ -1,7 +1,7 @@
-# 扩散与大视觉模型：面向面试的 6.S184 + CME 296 学习仓库
+# Noise2Data：面向面试的扩散与流匹配
 
 <p align="center">
-  <img src="assets/mit-6s184-cover.jpg" alt="MIT 6.S184 × CME 296 · 面向面试的扩散与大视觉模型" width="100%">
+  <img src="assets/mit-6s184-cover.jpg" alt="Noise2Data · MIT 6.S184 × Stanford CME 296 · 面向面试的扩散与大视觉模型" width="100%">
 </p>
 
 这个仓库把 MIT 6.S184（Flow Matching and Diffusion Models）和 Stanford CME 296（Diffusion and Large Vision Models）放在一套实现里，目标是面试：公式能当场推，代码能白板写，成本能口算，每个结论都能说出「我量过多少」和「这个数不能推出什么」。

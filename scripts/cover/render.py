@@ -55,8 +55,8 @@ def cover():
     <div class="gold">IAP 2026 &nbsp;·&nbsp; SPRING 2026</div>
   </div>
   <div class="kicker mono gold">Flow Matching · Diffusion · Large Vision Models</div>
-  <h1><span class="six">6.</span><span class="grad">S184</span></h1>
-  <div class="rule"><i></i><span class="mono">◆ &nbsp;+ CME 296 · FIELD NOTES</span></div>
+  <h1><span class="six">Noise</span><span class="gold">2</span><span class="grad">Data</span></h1>
+  <div class="rule"><i></i><span class="mono">◆ &nbsp;From noise to data · Field notes</span></div>
   <div class="pre">面向面试的</div>
   <div class="head">扩散与大视觉模型</div>
   <p class="desc">从 ODE / SDE 到 DiT、CFG、潜空间与视频。两门课合成 9 个模块，<br>每个公式推得上白板，每个数字都<b>说得出是怎么量出来的</b>。</p>
@@ -79,11 +79,11 @@ def card(n, inner, paper=False, eyebrow=None):
     head = f'<div class="eyebrow mono {"red" if paper else "gold"}">{eyebrow}</div>' if eyebrow else ""
     body = f"""
 <div class="{cls}"><div class="bg"></div><div class="wrap">
-  <div class="top mono"><span><span class="gold">◆</span>&nbsp; <span class="brand">MIT 6.S184 × CME 296</span></span>
+  <div class="top mono"><span><span class="gold">◆</span>&nbsp; <span class="brand">Noise2Data</span><span class="muted" style="margin-left:16px;font-size:16px">MIT 6.S184 × CME 296</span></span>
     <span class="pg">{n:02d} <em>/ {TOTAL:02d}</em></span></div>
   {head}{inner}
 </div>
-<div class="foot mono"><span>ShaneLiu04 · 面向面试的扩散模型</span><span>{URL}</span></div></div>"""
+<div class="foot mono"><span>ShaneLiu04 · Noise2Data · 面向面试的扩散模型</span><span>{URL}</span></div></div>"""
     return page(body, 1080, 1440)
 
 
@@ -103,8 +103,8 @@ def c01():
         for i, (n, c) in enumerate((("988", "个实测任务"), ("91", "个测试"), ("05", "份 LaTeX 报告"))))
     inner = f"""
 <div class="eyebrow mono gold">Flow Matching · Diffusion · Interview</div>
-<div style="margin-top:6px;font-family:var(--serif);font-weight:900;font-size:228px;line-height:1;letter-spacing:-0.01em">6.<span class="grad">S184</span></div>
-<div style="margin-top:6px;display:flex;align-items:center;gap:18px"><i style="flex:1;height:1px;background:linear-gradient(90deg,var(--gold),transparent)"></i><span class="mono muted" style="font-size:20px">+ Stanford CME 296</span></div>
+<div style="margin-top:20px;font-family:var(--serif);font-weight:900;font-size:172px;line-height:1.05;letter-spacing:-0.02em;white-space:nowrap">Noise<span class="gold">2</span><span class="grad">Data</span></div>
+<div style="margin-top:14px;display:flex;align-items:center;gap:18px"><i style="flex:1;height:1px;background:linear-gradient(90deg,var(--gold),transparent)"></i><span class="mono muted" style="font-size:20px">MIT 6.S184 + Stanford CME 296</span></div>
 <h2 style="margin-top:22px;font-size:80px">把扩散模型<br>讲成<span class="grad">站得住的答案</span></h2>
 <div style="position:relative;margin-top:28px;height:400px">{plot}
   <div class="mono teal" style="position:absolute;left:0;bottom:-36px;font-size:18px">t = 0 · 噪声</div>
