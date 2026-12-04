@@ -3,41 +3,65 @@
     python scripts/cover/render.py            # everything
     python scripts/cover/render.py cover 03   # only some pages
 
-Fonts come from Google Fonts at render time. Behind an authenticating proxy
+Fonts are fetched from Google Fonts, subset to the characters on each page and
+inlined, so the browser itself needs no network. Behind an authenticating proxy
 set COVER_PROXY=http://user:pass@host:port; nothing is stored in the repo.
-Every number on the cards is copied from README.md.
 """
 
 from __future__ import annotations
 
+import base64
+import html
 import os
+import re
+import string
 import sys
+import urllib.parse
+import urllib.request
 from pathlib import Path
-from urllib.parse import unquote, urlsplit
 
 from playwright.sync_api import sync_playwright
 
-from visuals import cfg_panel, flow_1d_svg, flow_2d_svg
+from visuals import cfg_panel, conditional_lines_svg, flow_1d_svg, noising_strip
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
-FONTS = ("https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,700;0,900;1,500"
-         "&family=Noto+Serif+SC:wght@500;700;900&family=Noto+Sans+SC:wght@400;500;700"
-         "&family=JetBrains+Mono:wght@500&display=block")
+FAMILIES = ("Playfair+Display:ital,wght@0,700;0,900;1,500", "Noto+Serif+SC:wght@500;700;900",
+            "Noto+Sans+SC:wght@400;500;700", "JetBrains+Mono:wght@500")
+UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Safari/537.36"
 URL = "gitee.com/liu-xingyan04/mit-6s184"
-TOTAL = 9
+TOTAL = 10
+
+
+def _get(url):
+    proxy = os.environ.get("COVER_PROXY")
+    opener = urllib.request.build_opener(*([urllib.request.ProxyHandler({"https": proxy})] if proxy else []))
+    with opener.open(urllib.request.Request(url, headers={"User-Agent": UA}), timeout=60) as r:
+        return r.read()
+
+
+def font_css(body):
+    text = html.unescape(re.sub(r"<[^>]+>", "", body))
+    chars = "".join(sorted(set(text + text.upper() + string.printable.strip() + "→←·×◆↗∅∈−–²")))
+    sheets = []
+    for fam in FAMILIES:
+        sheet = _get(f"https://fonts.googleapis.com/css2?family={fam}&display=block&text="
+                     + urllib.parse.quote(chars)).decode()
+        sheets.append(re.sub(r"url\((https://[^)]+)\)", lambda m: "url(data:font/woff2;base64,"
+                             + base64.b64encode(_get(m.group(1))).decode() + ")", sheet))
+    return "\n".join(sheets)
 
 
 def page(body, w, h):
-    css = (HERE / "style.css").read_text(encoding="utf-8")
-    return (f'<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="{FONTS}">'
+    css = (HERE / "style.css").read_text(encoding="utf-8-sig")
+    return (f'<!doctype html><html><head><meta charset="utf-8"><style>{font_css(body)}</style>'
             f"<style>{css} html,body{{width:{w}px;height:{h}px}}</style></head><body>{body}</body></html>")
 
 
-def arrow(w=110, color="#d9a85a"):
-    return (f'<svg width="{w}" height="22" viewBox="0 0 {w} 22"><line x1="0" y1="11" x2="{w - 4}" y2="11" '
-            f'stroke="{color}" stroke-width="2"/><path d="M{w - 16},4 L{w - 2},11 L{w - 16},18" fill="none" '
-            f'stroke="{color}" stroke-width="2"/></svg>')
+def formula(tex, note, color="var(--amber)"):
+    return (f'<div style="display:grid;grid-template-columns:150px 1fr;align-items:baseline;padding:20px 0;'
+            f'border-bottom:1px solid var(--line)"><span class="mono" style="font-size:18px;color:{color}">{note}</span>'
+            f'<span style="font-family:var(--serif);font-style:italic;font-size:38px">{tex}</span></div>')
 
 
 # ---------------------------------------------------------------- cover
@@ -46,8 +70,8 @@ def cover():
     stats = "".join(
         f'<div class="stat"><div><span class="n">{n}</span><span class="u">{u}</span></div>'
         f'<div class="c">{c}</div></div>'
-        for n, u, c in (("09", "MODULES", "个课程模块"), ("988", "RUNS", "个实测任务 · 多种子"),
-                        ("05", "REPORTS", "份 LaTeX 报告")))
+        for n, u, c in (("13", "LECTURES", "讲课程笔记"), ("03", "LABS", "份作业从头实现"),
+                        ("05", "REPORTS", "份 PDF 讲义报告")))
     body = f"""
 <div class="cover"><div class="bg"></div>
   <div class="top mono">
@@ -59,14 +83,14 @@ def cover():
   <div class="rule"><i></i><span class="mono">◆ &nbsp;From noise to data · Field notes</span></div>
   <div class="pre">面向面试的</div>
   <div class="head">扩散与大视觉模型</div>
-  <p class="desc">从 ODE / SDE 到 DiT、CFG、潜空间与视频。两门课合成 9 个模块，<br>每个公式推得上白板，每个数字都<b>说得出是怎么量出来的</b>。</p>
+  <p class="desc">从 ODE / SDE、Flow Matching、Score 到 CFG、潜空间 DiT 与视频生成。<br>中文笔记、从头实现的代码和面试题，把扩散模型<b>从第一性原理讲清楚</b>。</p>
   <div class="stats">{stats}</div>
   <div class="panel">
-    <div class="ph mono"><span class="gold">Probability flow · 实测轨迹</span><span class="eq">dx/dt = u<sub>t</sub>(x)</span></div>
+    <div class="ph mono"><span class="gold">Probability flow · 从噪声到数据</span><span class="eq">dx/dt = u<sub>t</sub>(x)</span></div>
     <div class="plot">{plot}</div>
     <div class="lab" style="left:22px;top:52px"><span class="teal">N(0, I)</span></div>
     <div class="lab" style="right:22px;top:52px"><span class="amber">p<sub>data</sub></span></div>
-    <div class="ax mono"><span class="teal">t = 0 · 噪声</span><span class="muted">Euler · 400 步 · 精确边缘速度</span><span class="amber">t = 1 · 数据</span></div>
+    <div class="ax mono"><span class="teal">t = 0 · 噪声</span><span class="muted">沿速度场积分</span><span class="amber">t = 1 · 数据</span></div>
   </div>
   <div class="foot mono"><span>ShaneLiu04 &nbsp;·&nbsp; Personal study repository &nbsp;·&nbsp; MIT License</span><span>{URL}</span></div>
 </div>"""
@@ -83,255 +107,277 @@ def card(n, inner, paper=False, eyebrow=None):
     <span class="pg">{n:02d} <em>/ {TOTAL:02d}</em></span></div>
   {head}{inner}
 </div>
-<div class="foot mono"><span>ShaneLiu04 · Noise2Data · 面向面试的扩散模型</span><span>{URL}</span></div></div>"""
+<div class="foot mono"><span>ShaneLiu04 · Noise2Data</span><span>{URL}</span></div></div>"""
     return page(body, 1080, 1440)
 
 
-def metric(lbl, a, b, cap, note, paper=False, sep=None):
-    mid = f'<span style="color:#a87a2e">{sep}</span>' if sep else arrow(110, "#a87a2e" if paper else "#d9a85a")
-    return (f'<div class="metric"><div class="lbl mono {"red" if paper else "gold"}">{lbl}</div>'
-            f'<div class="big"><span>{a}</span>{mid}<span>{b}</span></div>'
-            f'<div class="cap">{cap}</div><div class="note">{note}</div></div>')
-
-
 def c01():
-    plot = flow_1d_svg(912, 400, n=190, highlight=9, pad=40)
-    stats = "".join(
-        f'<div style="flex:1;border-right:1px solid var(--line);padding-left:{0 if i == 0 else 34}px">'
-        f'<div style="font-family:var(--serif);font-weight:900;font-size:68px;line-height:1">{n}</div>'
-        f'<div style="margin-top:10px;font-size:24px;color:var(--muted)">{c}</div></div>'
-        for i, (n, c) in enumerate((("988", "个实测任务"), ("91", "个测试"), ("05", "份 LaTeX 报告"))))
+    plot = flow_1d_svg(912, 380, n=190, highlight=9, pad=40)
+    chips = "".join(f'<span class="chip">{c}</span>' for c in ("中文笔记", "从头实现的代码", "5 份 PDF 讲义", "面试题库", "免费开源"))
     inner = f"""
-<div class="eyebrow mono gold">Flow Matching · Diffusion · Interview</div>
+<div class="eyebrow mono gold">MIT × Stanford · 扩散模型课程</div>
 <div style="margin-top:20px;font-family:var(--serif);font-weight:900;font-size:172px;line-height:1.05;letter-spacing:-0.02em;white-space:nowrap">Noise<span class="gold">2</span><span class="grad">Data</span></div>
 <div style="margin-top:14px;display:flex;align-items:center;gap:18px"><i style="flex:1;height:1px;background:linear-gradient(90deg,var(--gold),transparent)"></i><span class="mono muted" style="font-size:20px">MIT 6.S184 + Stanford CME 296</span></div>
-<h2 style="margin-top:22px;font-size:80px">把扩散模型<br>讲成<span class="grad">站得住的答案</span></h2>
-<div style="position:relative;margin-top:28px;height:400px">{plot}
+<h2 style="margin-top:22px;font-size:80px">从一团噪声<br>到一张图片</h2>
+<p class="lead" style="margin-top:14px">两门顶校扩散模型课，整理成一套中文学习路线。</p>
+<div style="position:relative;margin-top:30px;height:380px">{plot}
   <div class="mono teal" style="position:absolute;left:0;bottom:-36px;font-size:18px">t = 0 · 噪声</div>
-  <div class="mono muted" style="position:absolute;left:0;right:0;text-align:center;bottom:-36px;font-size:16px">精确边缘速度场 · 真实 ODE 轨迹</div>
   <div class="mono amber" style="position:absolute;right:0;bottom:-36px;font-size:18px">t = 1 · 数据</div></div>
-<div style="display:flex;margin-top:68px">{stats}</div>"""
+<div style="margin-top:62px">{chips}</div>"""
     return card(1, inner)
 
 
 def c02():
-    def course(tag, name, term, lines, color):
-        items = "".join(f'<li style="margin-top:14px">{x}</li>' for x in lines)
-        return (f'<div class="box" style="flex:1;padding:30px 32px">'
-                f'<div class="mono" style="font-size:18px;color:{color}">{tag}</div>'
-                f'<div style="margin-top:12px;font-family:var(--serif);font-weight:900;font-size:52px">{name}</div>'
-                f'<div class="muted" style="font-size:21px;margin-top:6px">{term}</div>'
-                f'<ul style="margin-top:20px;padding-left:26px;font-size:25px;line-height:1.5;color:#c9ced8">{items}</ul></div>')
-    axis = """
-<div class="box" style="margin-top:28px;padding:30px 36px">
-  <div class="mono amber" style="font-size:19px">⚠ 读之前先翻轴</div>
-  <div style="margin-top:22px;display:grid;grid-template-columns:170px 1fr;row-gap:24px;align-items:center;font-size:25px">
-    <span class="muted">6.S184</span>
-    <div style="display:flex;align-items:center;gap:14px"><span class="teal">t = 0 噪声</span><i style="flex:1;height:2px;background:linear-gradient(90deg,var(--teal),var(--amber))"></i><span class="amber">t = 1 数据</span></div>
-    <span class="muted">DDPM</span>
-    <div style="display:flex;align-items:center;gap:14px"><span class="amber">x<sub>0</sub> 数据</span><i style="flex:1;height:2px;background:linear-gradient(90deg,var(--amber),var(--teal))"></i><span class="teal">x<sub>T</sub> 噪声</span></div>
-  </div>
-  <div style="margin-top:28px;font-size:24px;color:#b9bfca;line-height:1.6">口算一题：1024² 的图在 <b>f=8、p=2</b> 时是 <b class="amber">4096</b> 个 token，<br>像素空间同样的 patch 是 <b class="amber">262144</b> 个。</div>
-</div>"""
+    ts = (0.0, 0.25, 0.5, 0.75, 1.0)
+    tiles = "".join(
+        f'<div style="text-align:center"><img src="{src}" style="width:150px;height:150px;border-radius:14px;'
+        f'image-rendering:pixelated;border:1px solid var(--line);filter:sepia(0.35) saturate(1.3)">'
+        f'<div class="mono muted" style="margin-top:12px;font-size:18px">t = {t:g}</div></div>'
+        for src, t in zip(noising_strip(ts), ts))
+    steps = [("01", "加噪", "把训练图片一点点混进高斯噪声，直到看不出原样。", "var(--teal)"),
+             ("02", "学方向", "给网络一张半噪声图和时刻 t，让它说出「往哪走更像真图」，这个方向叫速度场。", "#cfd9b8"),
+             ("03", "生成", "从纯噪声出发，沿网络给的方向一步步挪，几十步后就是一张新图片。", "var(--amber)")]
+    rows = "".join(
+        f'<div style="display:grid;grid-template-columns:96px 1fr;padding:20px 0;border-bottom:1px solid var(--line)">'
+        f'<span style="font-family:var(--serif);font-weight:900;font-size:52px;line-height:1;color:{c}">{n}</span>'
+        f'<div><div style="font-size:34px;font-weight:700">{t}</div><div style="margin-top:8px;font-size:25px;line-height:1.6;color:#b9bfca">{d}</div></div></div>'
+        for n, t, d, c in steps)
     inner = f"""
-<h2>两门课，<br>一个仓库</h2>
-<p class="lead">一门给数学和作业，一门给架构和工程。<br>合在一起，覆盖扩散模型面试会问的大部分内容。</p>
-<div style="margin-top:36px;display:flex;gap:24px">
-{course("MIT · IAP 2026", "6.S184", "Flow Matching and Diffusion Models", ["统一的 ODE / SDE 数学框架", "3 份编程作业，从头写解答", "本仓库全部 Lab 实测的来源"], "var(--teal)")}
-{course("Stanford · Spring 2026", "CME 296", "Diffusion and Large Vision Models", ["记号、架构、训练生命周期", "评测与视频，没有作业", "自己设计 7 组实验来接住它"], "var(--amber)")}
-</div>{axis}"""
-    return card(2, inner, eyebrow="What is this")
-
-
-MODULES = [
-    ("M1", "ODE、SDE 与采样器", "L1 · CME 1–2 · Lab 1", "NFE 32：Heun-ODE <b>0.0032</b>，反向 SDE 0.031"),
-    ("M2", "Flow matching", "L2 · CME 3 · Lab 2", "损失下界 19.56，真实误差只有 <b>0.113</b>"),
-    ("M3", "Score 与 SDE 采样", "L3-A · CME 2 · Lab 2", "β² 加权：损失变异系数 1.94 → <b>0.047</b>"),
-    ("M4", "条件生成与 CFG", "L3-B · CME 4 · Lab 3", "w=3：准确率 1.000，FD 4.93 → <b>86</b>"),
-    ("M5", "VAE 与潜空间", "L4 · CME 4 · Lab 3", "潜变量标准化：FD 1037 → <b>47.4</b>"),
-    ("M6", "架构与规模", "L4 · CME 5 · Lab 3", "词序正确率：词袋 0.152，MM-DiT <b>0.885</b>"),
-    ("M7", "训练生命周期", "CME 6 · Lab 2", "REPA 同步数：FD 524 → <b>358</b>"),
-    ("M8", "评测", "CME 7 · Lab 2、3", "词袋 CLIP 给靠猜的生成器 <b>73.3</b> 分"),
-    ("M9", "离散与视频", "L5 · CME 8", "逐帧视频模型：运动正确率 <b>0</b>"),
-]
+<h2 style="font-size:66px">一张图看懂扩散模型</h2>
+<div style="margin-top:40px;display:flex;justify-content:space-between">{tiles}</div>
+<div style="margin-top:22px;display:flex;align-items:center;gap:16px;font-size:22px">
+  <span class="teal" style="flex:none">噪声</span><i style="flex:1;height:2px;background:linear-gradient(90deg,var(--teal),var(--amber))"></i><span class="amber" style="flex:none">数据 · 生成方向 →</span></div>
+<div style="margin-top:14px">{rows}</div>
+<div class="box" style="margin-top:30px;padding:26px 34px;font-size:27px;line-height:1.6">一句话：<b class="amber">生成图片 = 解一个微分方程</b><br><span style="font-family:var(--serif);font-style:italic;font-size:32px">dx/dt = u<sub>θ</sub>(x, t)</span><span class="muted" style="font-size:22px">，网络 u<sub>θ</sub> 只负责给方向。</span></div>"""
+    return card(2, inner, eyebrow="Core idea")
 
 
 def c03():
-    rows = "".join(
-        f'<div style="display:grid;grid-template-columns:92px 1fr;align-items:center;padding:13px 0;border-bottom:1px solid var(--line)">'
-        f'<div style="font-family:var(--serif);font-weight:900;font-size:42px;line-height:1" class="{"teal" if i < 3 else "amber" if i < 6 else "gold"}">{m}</div>'
-        f'<div><div style="display:flex;justify-content:space-between;align-items:baseline">'
-        f'<span style="font-size:29px;font-weight:700">{name}</span><span class="mono muted" style="font-size:15px;letter-spacing:0.08em">{src}</span></div>'
-        f'<div style="margin-top:5px;font-size:22px;color:#aeb5c1">{num}</div></div></div>'
-        for i, (m, name, src, num) in enumerate(MODULES))
+    def course(tag, name, title, meta, lectures, color):
+        items = "".join(
+            f'<div style="display:flex;gap:14px;padding:9px 0;border-bottom:1px dashed var(--line);font-size:22px">'
+            f'<span class="mono" style="flex:none;width:44px;color:{color};font-size:17px;padding-top:4px">{k}</span>'
+            f'<span style="color:#d6d9df">{v}</span></div>' for k, v in lectures)
+        return (f'<div class="box" style="flex:1;padding:30px 30px">'
+                f'<div class="mono" style="font-size:17px;color:{color}">{tag}</div>'
+                f'<div style="margin-top:10px;font-family:var(--serif);font-weight:900;font-size:50px">{name}</div>'
+                f'<div style="font-size:20px;color:#c9ced8;margin-top:4px">{title}</div>'
+                f'<div class="muted" style="font-size:19px;margin-top:6px">{meta}</div>'
+                f'<div style="margin-top:16px">{items}</div></div>')
+    mit = [("L1", "流与扩散：ODE、SDE、采样"), ("L2", "Flow Matching"), ("L3", "Score Matching 与 CFG"),
+           ("L4", "潜空间、VAE、U-Net / DiT"), ("L5", "离散扩散：文本也能扩散"),
+           ("Lab", "3 份编程作业")]
+    cme = [("1", "DDPM 与 DDIM"), ("2", "Score Matching 与 SDE"), ("3", "Flow Matching"),
+           ("4", "潜空间、CLIP 与 guidance"), ("5", "架构：U-Net、DiT、MM-DiT"),
+           ("6", "训练：LoRA、DPO、蒸馏"), ("7", "评测：FID、CLIPScore"), ("8", "前沿：视频与编辑")]
     inner = f"""
-<h2 style="font-size:64px">九个模块，每个记住一个数</h2>
-<div style="margin-top:18px">{rows}</div>
-<p style="margin-top:20px;font-size:21px;color:var(--muted)">每个模块都写明：读哪份笔记、跑哪条命令、讲哪个故事。</p>"""
-    return card(3, inner, eyebrow="Curriculum")
+<h2>两门课，<br>正好互补</h2>
+<p class="lead">一门讲清数学主线，一门讲工业界的大模型怎么做。</p>
+<div style="margin-top:34px;display:flex;gap:22px">
+{course("MIT · IAP 2026", "6.S184", "Flow Matching and Diffusion Models", "5 讲 + 3 个 Lab · 数学与代码", mit, "var(--teal)")}
+{course("Stanford · Spring 2026", "CME 296", "Diffusion and Large Vision Models", "8 讲 + 期中期末 · 架构与工程", cme, "var(--amber)")}
+</div>
+<div class="box" style="margin-top:24px;padding:24px 32px;font-size:24px;line-height:1.6;color:#c9ced8">
+  <span class="amber" style="font-weight:700">小坑：</span>两门课的时间轴是反的。6.S184 里 t=0 是噪声，DDPM 里 x<sub>0</sub> 是数据，读论文前先翻轴。</div>"""
+    return card(3, inner, eyebrow="Course structure")
+
+
+MODULES = [
+    ("M1", "ODE、SDE 与采样器", "网络给方向，Euler / Heun 一步步走到数据"),
+    ("M2", "Flow Matching", "为什么回归「噪声 → 数据」的直线速度就能训练"),
+    ("M3", "Score 与扩散 SDE", "DDPM、score、预测噪声，其实是同一件事"),
+    ("M4", "条件生成与 CFG", "怎么让模型听话：生成指定类别或文本"),
+    ("M5", "VAE 与潜空间", "先压缩再生成，Stable Diffusion 的关键一步"),
+    ("M6", "架构与规模", "U-Net → DiT → MM-DiT，图片也变成 token"),
+    ("M7", "训练生命周期", "预训练、LoRA、DreamBooth、偏好对齐、蒸馏"),
+    ("M8", "评测", "FID、CLIPScore、人工 Elo 各自在测什么"),
+    ("M9", "离散与视频", "文本怎么扩散，视频多了一条时间轴"),
+]
 
 
 def c04():
-    m = [
-        ("1-step vs 128-step Euler · 棋盘 SW2", "1.111", "0.043", "边缘场是弯的",
-         "1 步 Euler 把样本全送到数据均值；4 步 0.260，底噪 0.037"),
-        ("Score matching · 小批量损失变异系数", "1.94", "0.047", "要按 β² 加权，也就是 ε-prediction",
-         "β→0 时目标 −ε/β 发散，不加权的损失被这几项主导；加权后 score 误差降 2–3 倍"),
-        ("Minibatch OT · CFM 损失", "8.49", "0.12", "OT 耦合去掉损失下界、拉直轨迹",
-         "直线度 1.062 → 1.00007；1 步 SW2 2.74 → 0.119（噪声下限）"),
-        ("Langevin 多峰 · 权重 TV", "0.363", "0.023", "加步数没用，退火才行",
-         "普通 Langevin 从 300 到 10⁴ 步都是 0.363；10 级退火 1000 步"),
-    ]
-    inner = (f'<h2 style="font-size:60px">自己量出来的数：<span class="red">采样与训练</span></h2>'
-             f'<div style="margin-top:0">{"".join(metric(*x, paper=True) for x in m)}</div>')
-    return card(4, inner, paper=True, eyebrow="Toy suite · Lab 1 · Lab 2")
+    colors = ["var(--teal)"] * 3 + ["#cfd9b8"] * 3 + ["var(--amber)"] * 3
+    rows = "".join(
+        f'<div style="position:relative;display:grid;grid-template-columns:70px 1fr;align-items:center;padding:9px 0">'
+        f'<div style="width:40px;height:40px;border-radius:50%;border:2px solid {c};background:#0c111a;'
+        f'display:flex;align-items:center;justify-content:center;font-family:var(--serif);font-weight:900;font-size:19px;color:{c};z-index:1">{m[1]}</div>'
+        f'<div><div style="font-size:30px;font-weight:700">{name}</div>'
+        f'<div style="margin-top:4px;font-size:22px;color:#aeb5c1">{desc}</div></div></div>'
+        for (m, name, desc), c in zip(MODULES, colors))
+    stages = "".join(
+        f'<div style="flex:1;padding:14px 0;text-align:center;border-top:3px solid {c};font-size:21px">'
+        f'<span class="mono" style="font-size:15px;color:{c}">{k}</span><br>{v}</div>'
+        for k, v, c in (("STAGE 1", "数学地基", "var(--teal)"), ("STAGE 2", "从玩具到图片", "#cfd9b8"), ("STAGE 3", "工业级大模型", "var(--amber)")))
+    inner = f"""
+<h2 style="font-size:64px">九个模块，一条学习路线</h2>
+<div style="margin-top:20px;display:flex;gap:16px">{stages}</div>
+<div style="position:relative;margin-top:14px">
+  <div style="position:absolute;left:19px;top:30px;bottom:30px;width:2px;background:linear-gradient(180deg,var(--teal),#cfd9b8,var(--amber))"></div>
+  {rows}</div>
+<p style="margin-top:6px;font-size:21px;color:var(--muted)">每个模块都配好：读哪份笔记、跑哪段代码、练哪道题。</p>"""
+    return card(4, inner, eyebrow="Roadmap")
 
 
 def c05():
-    panels = [(0, "w = 0", "无条件"), (1, "w = 1", "FD 4.93"), (3, "w = 3", "FD 86"), (10, "w = 10", "更像，也更单一")]
-    grid = "".join(
-        f'<div style="text-align:center"><div style="border-radius:14px;overflow:hidden;border:1px solid var(--line)">'
-        f'<img src="{cfg_panel(w)}" style="display:block;width:100%;image-rendering:pixelated;filter:sepia(0.35) saturate(1.3) hue-rotate(5deg)"></div>'
-        f'<div style="margin-top:16px;font-family:var(--serif);font-style:italic;font-size:30px">{t}</div>'
-        f'<div class="muted" style="font-size:21px;margin-top:4px">{c}</div></div>'
-        for w, t, c in panels)
+    straight = conditional_lines_svg(430, 300)
+    curved = flow_1d_svg(430, 300, n=80, highlight=4, pad=30, density=False)
     inner = f"""
-<h2 style="font-size:72px">CFG 不是免费的</h2>
-<p class="lead" style="font-size:26px">同一个 DiT，只改 guidance 权重 w。下面是 Lab 3 模型真实生成的样本。</p>
-<div style="margin-top:32px;display:grid;grid-template-columns:repeat(4,1fr);gap:22px">{grid}</div>
-<div class="box" style="margin-top:32px;padding:2px 36px">
-{metric("类内多样性 · w = 1 → w = 3", "1.02", "0.78", "w>1 的 FD 几乎全部来自多样性收缩", "w=3 时类别准确率已经是 1.000，再往上加只会更单一")}
-{metric("w = 3 的 FD · 全程 guidance → 只在中段", "86.2", "7.97", "代价来自高噪声区间", "只在 t∈[0.2, 0.5) 用时准确率仍有 0.992；只在 t&lt;0.2 用时 FD 81.4")}
+<h2 style="font-size:64px">Flow Matching <span class="red">一页讲清</span></h2>
+<div style="margin-top:20px">
+{formula("x<sub>t</sub> = t·z + (1−t)·ε", "① 路径")}
+{formula("dx<sub>t</sub>/dt = z − ε", "② 目标速度")}
+{formula("L = E ‖u<sub>θ</sub>(x<sub>t</sub>, t) − (z − ε)‖²", "③ 损失")}
+{formula("x <span style='font-family:var(--sans);font-style:normal;font-size:30px'>←</span> x + h · u<sub>θ</sub>(x, t)", "④ 采样")}
+</div>
+<p style="margin-top:22px;font-size:24px;line-height:1.65;color:#4d4a44">z 是一张真图，ε 是一团噪声。训练时随手连一条直线，让网络学这条线的速度；神奇的是，平均之后网络学到的正好是把整个噪声分布搬到数据分布的速度场。</p>
+<div style="margin-top:26px;display:grid;grid-template-columns:1fr 1fr;gap:20px">
+  <div class="box" style="padding:18px 18px 14px;background:#16202e;border:0">{straight}<div style="margin-top:10px;font-size:22px;color:#f3ead7;font-weight:700">单对样本：直线，会交叉</div></div>
+  <div class="box" style="padding:18px 18px 14px;background:#16202e;border:0">{curved}<div style="margin-top:10px;font-size:22px;color:#f3ead7;font-weight:700">整体速度场：弯曲，不交叉</div></div>
 </div>"""
-    return card(5, inner, eyebrow="Lab 3 · Classifier-free guidance")
+    return card(5, inner, paper=True, eyebrow="Concept · 6.S184 L2")
 
 
 def c06():
-    m = [
-        ("VAE latent · 不标准化 vs 逐通道标准化", "1037", "47.4", "潜变量不标准化，潜空间 DiT 直接忽略标签",
-         "不标准化时准确率 0.099，和瞎猜一样；4 通道潜空间 FD 7.8"),
-        ("同参数量 · patch size p = 8 / 4 / 2", "23.9", "7.72", "规模变量是 GFLOPs，不是参数量",
-         "p=4 时 10.6；0.058 → 2.82 GFLOPs，FD 277 → 5.40"),
-        ("EMA 衰减 · 6 层、1 万步", "9.97", "2303", "EMA 有用，但衰减必须短于训练长度",
-         "不用 EMA 25.7，0.999 为 9.97，0.9999 为 2303"),
-    ]
-    inner = (f'<h2 style="font-size:70px">DiT 与 VAE：<br><span class="red">一个开关差 20 倍</span></h2>'
-             f'<div style="margin-top:10px">{"".join(metric(*x, paper=True) for x in m)}</div>'
-             '<p style="margin-top:20px;font-size:22px;color:var(--muted)">FD 用 MNIST 分类器特征算，不是 Inception FID；真实数据下限 3.44。</p>')
-    return card(6, inner, paper=True, eyebrow="Lab 3 · 36 主体 GPU 任务")
+    def view(tag, name, predict, note, color):
+        return (f'<div class="box" style="padding:28px 26px;text-align:center">'
+                f'<div class="mono" style="font-size:16px;color:{color}">{tag}</div>'
+                f'<div style="margin-top:12px;font-size:32px;font-weight:700">{name}</div>'
+                f'<div style="margin-top:14px;font-family:var(--serif);font-style:italic;font-size:40px;color:{color}">{predict}</div>'
+                f'<div class="muted" style="margin-top:12px;font-size:20px;line-height:1.5">{note}</div></div>')
+    rows = [("DDPM 和 Flow Matching 是两套模型吗？", "不是。同一条加噪路径，换个参数化而已，可以互相换算。"),
+            ("为什么大家都预测噪声 ε？", "直接预测 score 在接近数据时会发散；预测 ε 数值稳定，等价于给损失加了合适的权重。"),
+            ("SDE 采样和 ODE 采样差在哪？", "SDE 每步加一点随机性，能纠错；ODE 是确定性的，步数少时更快。两者终点分布相同。")]
+    qa = "".join(
+        f'<div style="padding:22px 0;border-bottom:1px solid var(--line)"><div style="font-size:28px;font-weight:700"><span class="amber">Q</span>&nbsp; {q}</div>'
+        f'<div style="margin-top:8px;font-size:23px;line-height:1.6;color:#b9bfca"><span class="teal">A</span>&nbsp; {a}</div></div>' for q, a in rows)
+    inner = f"""
+<h2 style="font-size:70px">扩散、Score、Flow<br>其实是一回事</h2>
+<p class="lead">三种说法，网络预测的东西不同，背后是同一个从噪声到数据的过程。</p>
+<div style="margin-top:32px;display:grid;grid-template-columns:repeat(3,1fr);gap:18px">
+{view("DDPM", "预测噪声", "ε", "这张图里混进了<br>哪些噪声", "var(--teal)")}
+{view("SCORE", "预测得分", "∇log p", "往哪走<br>概率密度更高", "#cfd9b8")}
+{view("FLOW", "预测速度", "u", "下一步<br>该往哪挪", "var(--amber)")}
+</div>
+<div style="margin-top:20px;text-align:center;font-family:var(--serif);font-style:italic;font-size:32px;color:#d8d2c4">score = −ε / β &nbsp;·&nbsp; u 由 ε 和 x 线性换算</div>
+<div style="margin-top:14px">{qa}</div>"""
+    return card(6, inner, eyebrow="Concept · 6.S184 L1–L3 · CME 1–3")
 
 
 def c07():
-    bars = [("词袋", 0.152), ("concat", 0.587), ("交叉注意力", 0.689), ("MM-DiT", 0.885)]
-    rows = "".join(
-        f'<div style="display:grid;grid-template-columns:180px 1fr 110px;align-items:center;gap:20px;margin-top:14px">'
-        f'<span style="font-size:26px">{n}</span>'
-        f'<div style="height:30px;border-radius:6px;background:rgba(243,234,215,0.06)"><div style="height:100%;width:{v * 100:.1f}%;border-radius:6px;'
-        f'background:linear-gradient(90deg,var(--teal),{"var(--amber)" if v > 0.8 else "#8fcbb8"})"></div></div>'
-        f'<span style="font-family:var(--serif);font-weight:900;font-size:36px;text-align:right">{v:.3f}</span></div>'
-        for n, v in bars)
-
-    def tile(lbl, big, cap, note):
-        return (f'<div class="box" style="padding:24px 26px"><div class="mono gold" style="font-size:15px">{lbl}</div>'
-                f'<div style="margin-top:10px;font-family:var(--serif);font-weight:900;font-size:54px;line-height:1">{big}</div>'
-                f'<div style="margin-top:12px;font-size:23px;font-weight:700">{cap}</div>'
-                f'<div class="muted" style="margin-top:4px;font-size:19px;line-height:1.45">{note}</div></div>')
-    tiles = "".join((
-        tile("ReFL · 不加约束", "92%", "样本被推出数据", "reward 冲到 5e6，这才是 hacking"),
-        tile("REPA · 4000 步", "524 → 358", "对齐中间特征，收敛更快", "准确率 0.669 → 0.799，每步 +22% 时间"),
-        tile("LoRA · 学会 9 后的旧类准确率", "0.90 → 0.22", "省的是参数，不是遗忘", "全量、r=1 都到 0.22；加先验保持 0.87–0.88"),
-        tile("视频 · 运动正确率", "0 → 1.000", "时间注意力买的是一致性", "逐帧模型单帧 FD 293 最好，但不会动"),
-    ))
+    panels = [(0, "w = 0", "不给条件：随机数字"), (1, "w = 1", "按类别生成"),
+              (3, "w = 3", "更标准、更像"), (10, "w = 10", "更单一，多样性没了")]
+    grid = "".join(
+        f'<div style="text-align:center"><div style="border-radius:14px;overflow:hidden;border:1px solid var(--line)">'
+        f'<img src="{cfg_panel(w)}" style="display:block;width:100%;image-rendering:pixelated;filter:sepia(0.35) saturate(1.3)"></div>'
+        f'<div style="margin-top:14px;font-family:var(--serif);font-style:italic;font-size:30px">{t}</div>'
+        f'<div class="muted" style="font-size:20px;margin-top:4px">{c}</div></div>'
+        for w, t, c in panels)
+    steps = [("训练", "随机丢掉一部分标签，同一个网络同时学会「有条件」和「无条件」两种速度。"),
+             ("生成", "两种速度都算一遍，把它们的差放大 w 倍：越大越贴合条件。"),
+             ("代价", "w 太大，样本越来越像同一个模板。文生图里常见取值在 4–8 左右。")]
+    rows = "".join(f'<div style="display:flex;gap:22px;padding:16px 0;border-bottom:1px solid var(--line);font-size:24px;line-height:1.55">'
+                   f'<span class="amber" style="flex:none;font-weight:700;width:60px">{a}</span><span style="color:#c9ced8">{b}</span></div>' for a, b in steps)
     inner = f"""
-<h2 style="font-size:66px">CME 296 没有作业，<br>那就自己设计实验</h2>
-<div class="box" style="margin-top:30px;padding:28px 36px">
-  <div class="mono gold" style="font-size:18px">文本条件 · 「a 在左 b 在右」词序正确率</div>
-  {rows}
-  <div class="muted" style="margin-top:18px;font-size:19px">词序要靠 token 级交互；MM-DiT 参数多一倍，未对齐。</div>
-</div>
-<div style="margin-top:20px;display:grid;grid-template-columns:1fr 1fr;gap:18px">{tiles}</div>
-<p style="margin-top:18px;font-size:19px;color:var(--muted)">二维与 MNIST 上 1–2.5M 参数的小模型，只说明方向，不迁移绝对值。</p>"""
-    return card(7, inner, eyebrow="CME 296 Labs · 62 个任务")
+<h2 style="font-size:70px">CFG：<br>让模型听话的旋钮</h2>
+<div style="margin-top:20px;font-family:var(--serif);font-style:italic;font-size:40px;color:#d8d2c4">ũ = (1 − w)·u<sub>∅</sub> + w·u<sub>y</sub></div>
+<div style="margin-top:30px;display:grid;grid-template-columns:repeat(4,1fr);gap:20px">{grid}</div>
+<div class="mono muted" style="margin-top:16px;font-size:16px;text-align:center">同一个 DiT 在 MNIST 上的真实生成结果，每行一个数字类别</div>
+<div style="margin-top:16px">{rows}</div>"""
+    return card(7, inner, eyebrow="Concept · Classifier-free guidance")
 
 
 def c08():
-    steps = [("01", "机制是什么", "ũ = (1−w)·u<sub>∅</sub> + w·u<sub>y</sub>，把样本推向条件更确信的区域。"),
-             ("02", "我量到多少", "MNIST 上 w=1 FD 4.93；w=3 准确率 1.000、FD 86，多样性 1.02 → 0.78。"),
-             ("03", "这个数不能推出什么", "这是 MNIST 分类器特征上的 FD，不是 Inception FID，绝对值不能搬到文生图。")]
-    rows = "".join(
-        f'<div style="display:grid;grid-template-columns:88px 1fr;padding:20px 0;border-bottom:1px solid var(--line)">'
-        f'<span style="font-family:var(--serif);font-weight:900;font-size:48px;line-height:1" class="red">{n}</span>'
-        f'<div><div style="font-size:31px;font-weight:700">{t}</div><div style="margin-top:8px;font-size:23px;line-height:1.55;color:#4d4a44">{d}</div></div></div>'
-        for n, t, d in steps)
-    roles = [("算法", "故事 2、3、7", "CODING §1、§4", "MOCK A"), ("系统 / 推理", "故事 4、6", "SYSTEM-DESIGN", "MOCK B"),
-             ("研究", "故事 5、8、9", "PAPERS", "MOCK C"), ("多模态 / 文生图", "故事 11–14", "Q36–Q52", "MOCK D")]
-    grid = "".join(
-        f'<div style="padding:20px 26px;border:1px solid var(--line);border-radius:16px;background:rgba(255,255,255,0.45)">'
-        f'<div style="font-size:26px;font-weight:700">{r}</div>'
-        f'<div style="margin-top:8px;font-size:20px;color:#6b665d;line-height:1.6;white-space:nowrap">先讲 {a}<br>再写 {b}<br>再答 {c}</div></div>'
-        for r, a, b, c in roles)
+    def node(title, sub, color, w=None):
+        width = f"width:{w}px;" if w else ""
+        return (f'<div style="{width}padding:20px 22px;border-radius:16px;border:1.5px solid {color};background:rgba(12,17,26,0.9);text-align:center">'
+                f'<div style="font-size:27px;font-weight:700">{title}</div><div class="muted" style="margin-top:6px;font-size:19px">{sub}</div></div>')
+    arrow_r = '<div style="flex:none;color:var(--gold);font-size:34px;padding:0 10px">→</div>'
+    arrow_d = '<div style="text-align:center;color:var(--gold);font-size:34px;line-height:1.2">↓</div>'
+    pipe = f"""
+<div class="box" style="margin-top:32px;padding:32px 30px">
+  <div style="display:flex;align-items:center">{node("「一只橘猫」", "文本提示词", "#8f97a6", 250)}{arrow_r}{node("文本编码器", "CLIP / T5", "var(--teal)", 250)}{arrow_r}
+    <div style="flex:1">{node("MM-DiT", "文本 token 与图像 token 一起做注意力", "#cfd9b8")}</div></div>
+  <div style="display:grid;grid-template-columns:1fr 1fr;margin-top:6px"><div></div>{arrow_d}</div>
+  <div style="display:flex;align-items:center">{node("潜空间噪声", "128 × 128 × 16", "var(--teal)", 250)}{arrow_r}{node("迭代 N 步", "Flow / 扩散采样 + CFG", "var(--amber)", 250)}{arrow_r}
+    <div style="flex:1">{node("VAE 解码器", "潜变量 → 1024² 图片", "var(--amber)")}</div></div>
+</div>"""
+    facts = [("为什么要潜空间", "VAE 先把图片压缩 8 倍，1024² 的图只剩 128²，生成的算力省一个量级。"),
+             ("为什么是 Transformer", "把潜变量切成 2×2 的小块，一张图就是 4096 个 token，能像大语言模型一样扩规模。"),
+             ("文本怎么起作用", "交叉注意力或 MM-DiT 让每个图像块都能「看」提示词，CFG 再把这种影响放大。")]
+    rows = "".join(f'<div style="padding:20px 0;border-bottom:1px solid var(--line)"><div style="font-size:28px;font-weight:700" class="amber">{a}</div>'
+                   f'<div style="margin-top:6px;font-size:23px;line-height:1.6;color:#c9ced8">{b}</div></div>' for a, b in facts)
     inner = f"""
-<h2 style="font-size:68px">每个回答，<span class="red">固定三句</span></h2>
-<div class="box" style="margin-top:30px;padding:22px 30px;background:#16202e;border:0">
-  <span class="mono" style="font-size:17px;color:#d9a85a">面试官</span>
-  <span style="margin-left:16px;font-size:30px;color:#f3ead7;font-weight:700">「CFG 的 w 调大会怎样？」</span></div>
-<div style="margin-top:6px">{rows}</div>
-<div class="mono red" style="margin-top:30px;font-size:18px">按岗位准备</div>
-<div style="margin-top:16px;display:grid;grid-template-columns:1fr 1fr;gap:16px">{grid}</div>"""
-    return card(8, inner, paper=True, eyebrow="How to use it")
+<h2 style="font-size:68px">拆开一个<br>现代文生图模型</h2>
+<p class="lead">以 Stable Diffusion 3 这一类模型为例，前面所有知识点在这里汇合。</p>
+{pipe}
+<div style="margin-top:12px">{rows}</div>"""
+    return card(8, inner, eyebrow="Concept · CME 296 L4–L5")
+
+
+QUESTIONS = [
+    ("Flow Matching 和 DDPM 是什么关系？", "M2"), ("为什么大家预测噪声，而不是直接预测 score？", "M3"),
+    ("ODE 采样和 SDE 采样各有什么优缺点？", "M1"), ("CFG 训练时为什么要随机丢掉条件？", "M4"),
+    ("为什么要在 VAE 的潜空间里做扩散？", "M5"), ("DiT 怎么把图片变成 token？patch 大小影响什么？", "M6"),
+    ("怎么把 50 步采样压到 1–4 步？", "M7"), ("LoRA 微调为什么还是会「遗忘」？", "M7"),
+    ("FID 和 CLIPScore 各测什么，盲区在哪？", "M8"), ("视频生成比图片多了哪些难点？", "M9"),
+]
 
 
 def c09():
-    flower = flow_2d_svg(380)
-    items = [("实验", "924 + 64", "CPU 任务 + GPU 任务，多种子"), ("测试", "91", "scripts/run-all-tests.ps1 一键跑"),
-             ("报告", "5 份", "Lab 26 / 31 / 36 页，CME 18 页，综述 9 页 77 篇引用"),
-             ("面试", "14 · 52", "个作品故事 · 道追问，另有 4 套计时模拟")]
     rows = "".join(
-        f'<div style="display:grid;grid-template-columns:110px 250px 1fr;align-items:baseline;padding:18px 0;border-bottom:1px solid var(--line)">'
-        f'<span class="mono gold" style="font-size:19px">{a}</span>'
-        f'<span style="font-family:var(--serif);font-weight:900;font-size:50px;line-height:1">{b}</span>'
-        f'<span style="font-size:22px;color:#aeb5c1">{c}</span></div>' for a, b, c in items)
-    routes = [("两周后面试", "CURRICULUM.md：九个模块，读、跑、记、讲"), ("只有一个周末", "开口五句 + 作品集 20 秒版 + 一套 MOCK"),
-              ("准备 CME 296 闭卷", "EXAMS + 两份仿考试自测卷")]
-    rt = "".join(f'<div style="display:flex;gap:18px;margin-top:16px;font-size:24px"><span class="amber" style="flex:none;width:250px;font-weight:700">{a}</span>'
+        f'<div style="display:grid;grid-template-columns:70px 1fr 70px;align-items:center;padding:19px 0;border-bottom:1px solid var(--line)">'
+        f'<span style="font-family:var(--serif);font-weight:900;font-size:36px" class="red">{i:02d}</span>'
+        f'<span style="font-size:27px;font-weight:500">{q}</span>'
+        f'<span class="mono" style="font-size:16px;text-align:right;color:#a87a2e">{m}</span></div>'
+        for i, (q, m) in enumerate(QUESTIONS, 1))
+    inner = f"""
+<h2 style="font-size:66px">扩散模型面试 <span class="red">高频 10 问</span></h2>
+<p class="lead" style="color:#4d4a44">你能答出几道？每道题在仓库里都有对应模块的推导和讲法。</p>
+<div style="margin-top:22px">{rows}</div>
+<p style="margin-top:20px;font-size:22px;color:#7a7266">完整题库 52 道追问，另有 4 套计时模拟面试和 2 份仿考试自测卷。</p>"""
+    return card(9, inner, paper=True, eyebrow="Interview")
+
+
+def c10():
+    items = [("NOTES", "课程笔记", "6.S184 五讲推导 + CME 296 八讲导读，每讲一页速览卡和术语表", "var(--teal)"),
+             ("CODE", "可运行代码", "3 份作业从头实现，另加 7 组扩展实验；91 个测试一键跑通", "#cfd9b8"),
+             ("PDF", "讲义报告", "5 份 LaTeX 报告共 120 页，含一篇 77 篇引用的知识综述", "var(--amber)"),
+             ("PREP", "面试材料", "公式卡、白板代码、系统设计、52 道追问、模拟面试", "var(--coral)")]
+    grid = "".join(
+        f'<div class="box" style="padding:28px 28px"><div class="mono" style="font-size:16px;color:{c}">{t}</div>'
+        f'<div style="margin-top:10px;font-size:34px;font-weight:700">{n}</div>'
+        f'<div style="margin-top:10px;font-size:22px;line-height:1.6;color:#b9bfca">{d}</div></div>' for t, n, d, c in items)
+    routes = [("两周后面试", "按 CURRICULUM 九个模块走一遍"), ("只有一个周末", "公式卡 + 高频题 + 一套模拟面试"),
+              ("想系统学", "先读笔记，再跑对应的 Lab 代码")]
+    rt = "".join(f'<div style="display:flex;gap:18px;padding:12px 0;font-size:25px"><span class="amber" style="flex:none;width:200px;font-weight:700">{a}</span>'
                  f'<span style="color:#c9ced8">{b}</span></div>' for a, b in routes)
     inner = f"""
-<div style="position:absolute;right:40px;top:120px;opacity:0.9">{flower}</div>
-<h2 style="font-size:74px;position:relative">仓库里<br>有什么</h2>
-<p class="lead" style="position:relative;font-size:27px">噪声 → 八个高斯：<br>精确边缘速度场的真实轨迹。</p>
-<div style="margin-top:46px">{rows}</div>
-<div class="mono gold" style="margin-top:32px;font-size:18px">从哪里开始</div>
-{rt}
-<div class="box" style="margin-top:32px;padding:26px 36px;display:flex;justify-content:space-between;align-items:center">
+<h2>仓库里<br>都有什么</h2>
+<div style="margin-top:30px;display:grid;grid-template-columns:1fr 1fr;gap:18px">{grid}</div>
+<div class="mono gold" style="margin-top:28px;font-size:18px">怎么用</div>
+<div style="margin-top:6px">{rt}</div>
+<div class="box" style="margin-top:28px;padding:26px 36px;display:flex;justify-content:space-between;align-items:center">
   <div><div class="mono muted" style="font-size:16px">Gitee · 开源 · MIT License</div>
   <div style="margin-top:10px;font-family:var(--mono);font-size:30px" class="grad">{URL}</div></div>
   <div style="font-size:52px" class="amber">↗</div></div>
 <p style="margin-top:16px;font-size:18px;color:#5d6574">与 MIT、Stanford 及课程团队无隶属关系。解答从头写，不收录官方解答。</p>"""
-    return card(9, inner, eyebrow="Inside the repo")
+    return card(10, inner, eyebrow="Materials")
 
 
-CARDS = {"01": c01, "02": c02, "03": c03, "04": c04, "05": c05, "06": c06, "07": c07, "08": c08, "09": c09}
-SLUGS = {"01": "cover", "02": "two-courses", "03": "curriculum", "04": "sampling-training",
-         "05": "cfg", "06": "dit-vae", "07": "cme296-labs", "08": "interview", "09": "repo"}
+CARDS = {"01": (c01, "cover"), "02": (c02, "core-idea"), "03": (c03, "two-courses"), "04": (c04, "roadmap"),
+         "05": (c05, "flow-matching"), "06": (c06, "diffusion-score-flow"), "07": (c07, "cfg"),
+         "08": (c08, "text-to-image"), "09": (c09, "interview-questions"), "10": (c10, "materials")}
 
 
-def proxy_settings():
-    raw = os.environ.get("COVER_PROXY")
-    if not raw:
-        return None
-    u = urlsplit(raw)
-    cfg = {"server": f"{u.scheme}://{u.hostname}:{u.port}"}
-    if u.username:
-        cfg.update(username=unquote(u.username), password=unquote(u.password or ""))
-    return cfg
-
-
-def shoot(browser, html, out, w, h, scale):
+def shoot(browser, html_doc, out, w, h, scale):
     ctx = browser.new_context(viewport={"width": w, "height": h}, device_scale_factor=scale)
     pg = ctx.new_page()
-    pg.set_content(html, wait_until="networkidle", timeout=120_000)
+    pg.set_content(html_doc, wait_until="load", timeout=120_000)
     pg.evaluate("document.fonts.ready")
-    pg.wait_for_timeout(400)
+    pg.wait_for_timeout(300)
+    loaded = pg.evaluate("() => [...new Set([...document.fonts].filter(f => f.status === 'loaded').map(f => f.family))]")
+    if len(loaded) < 4:
+        raise SystemExit(f"{out.name}: only {loaded} loaded")
     overflow = pg.evaluate("""() => {
       const f = document.querySelector('.card .foot');
       if (!f) return -1;
@@ -342,7 +388,7 @@ def shoot(browser, html, out, w, h, scale):
     if overflow > 0:
         print(f"WARNING {out.name}: content runs {overflow:.0f}px into the footer")
     out.parent.mkdir(parents=True, exist_ok=True)
-    pg.screenshot(path=str(out), type="jpeg", quality=92, full_page=False)
+    pg.screenshot(path=str(out), type="jpeg", quality=92)
     ctx.close()
     print(out.relative_to(ROOT))
 
@@ -350,15 +396,12 @@ def shoot(browser, html, out, w, h, scale):
 def main(argv):
     want = set(argv) or {"cover", *CARDS}
     with sync_playwright() as p:
-        kw = {"channel": "chrome"}
-        if proxy_settings():
-            kw["proxy"] = proxy_settings()
-        browser = p.chromium.launch(**kw)
+        browser = p.chromium.launch(channel="chrome")
         if "cover" in want:
             shoot(browser, cover(), ROOT / "assets" / "mit-6s184-cover.jpg", 1024, 512, 2)
-        for k, fn in CARDS.items():
+        for k, (fn, slug) in CARDS.items():
             if k in want:
-                shoot(browser, fn(), ROOT / "assets" / "xiaohongshu" / f"{k}-{SLUGS[k]}.jpg", 1080, 1440, 1)
+                shoot(browser, fn(), ROOT / "assets" / "xiaohongshu" / f"{k}-{slug}.jpg", 1080, 1440, 1)
         browser.close()
 
 

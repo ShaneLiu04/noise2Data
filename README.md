@@ -222,7 +222,7 @@ python run_image.py --workers 4 --threads 2       # 图像实验，CPU 约 3 小
 python make_figures.py
 ```
 
-各 Lab 的完整命令在各自的 README。Windows 上可以直接运行 `scripts/run-all-tests.ps1` 和 `scripts/check-repo.ps1`；后者检查必需文件、starter 快照大小、`--quick` 冒烟结果没有混进汇总，以及 `cme296/` 里没有复制进来的 PDF。每次实验的硬件和日期记在 [VERIFICATION.md](VERIFICATION.md)。封面和 [`assets/xiaohongshu/`](assets/xiaohongshu/) 里的九张分享图由 `python scripts/cover/render.py` 生成，右侧轨迹是精确边缘速度场的 Euler 解，卡片上的数字都取自本 README。
+各 Lab 的完整命令在各自的 README。Windows 上可以直接运行 `scripts/run-all-tests.ps1` 和 `scripts/check-repo.ps1`；后者检查必需文件、starter 快照大小、`--quick` 冒烟结果没有混进汇总，以及 `cme296/` 里没有复制进来的 PDF。每次实验的硬件和日期记在 [VERIFICATION.md](VERIFICATION.md)。封面和 [`assets/xiaohongshu/`](assets/xiaohongshu/) 里的十张知识卡片由 `python scripts/cover/render.py` 生成；轨迹图是精确边缘速度场的 Euler 解，MNIST 样本来自 Lab 3。
 
 ## 材料放在哪
 

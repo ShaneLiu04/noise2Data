@@ -132,6 +132,47 @@ def flow_2d_svg(size, n=900, seed=7, k=8, radius=2.6):
     return "".join(out)
 
 
+def conditional_lines_svg(width, height, n=70, seed=3, pad=30):
+    """Independent (noise, data) pairs joined by the straight conditional path."""
+    rng = np.random.default_rng(seed)
+    eps = rng.standard_normal(n)
+    k = rng.choice(len(W1), size=n, p=W1)
+    z = MU1[k, 0] + S1 * rng.standard_normal(n)
+    lo, hi = -3.3, 3.3
+    sy = lambda v: height * (hi - v) / (hi - lo)
+    out = [f'<svg viewBox="0 0 {width} {height}" width="{width}" height="{height}" '
+           'xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="cl" x1="0" x2="1">'
+           '<stop offset="0" stop-color="#5ec4b6"/><stop offset="1" stop-color="#e8b45a"/>'
+           '</linearGradient></defs>']
+    for a, b in zip(eps, z):
+        out.append(f'<line x1="{pad}" y1="{sy(a):.1f}" x2="{width - pad}" y2="{sy(b):.1f}" '
+                   'stroke="url(#cl)" stroke-width="1.1" opacity="0.55"/>')
+        out.append(f'<circle cx="{pad}" cy="{sy(a):.1f}" r="2.4" fill="#5ec4b6"/>')
+        out.append(f'<circle cx="{width - pad}" cy="{sy(b):.1f}" r="2.6" fill="#f3d9a0"/>')
+    for x, c in ((pad, "#5ec4b6"), (width - pad, "#e8b45a")):
+        out.append(f'<line x1="{x}" x2="{x}" y1="0" y2="{height}" stroke="{c}" stroke-opacity="0.45"/>')
+    out.append("</svg>")
+    return "".join(out)
+
+
+def noising_strip(ts, row=2, col=0, seed=0, size=6):
+    """A real Lab 3 sample pushed along x_t = t z + (1 - t) eps."""
+    x0, _ = CFG_PANELS[3]
+    cell = 279 / 10
+    box = (int(x0 + col * cell) + 2, int(40 + row * cell) + 2,
+           int(x0 + (col + 1) * cell) - 1, int(40 + (row + 1) * cell) - 1)
+    z = np.asarray(Image.open(CFG_GRID).convert("L").crop(box), dtype=float) / 127.5 - 1
+    eps = np.random.default_rng(seed).standard_normal(z.shape)
+    tiles = []
+    for t in ts:
+        x = np.clip(t * z + (1 - t) * eps, -1, 1)
+        im = Image.fromarray(((x + 1) * 127.5).astype(np.uint8))
+        buf = io.BytesIO()
+        im.resize((im.width * size, im.height * size), Image.NEAREST).save(buf, "PNG")
+        tiles.append("data:image/png;base64," + base64.b64encode(buf.getvalue()).decode())
+    return tiles
+
+
 CFG_GRID = ROOT / "solutions/iap2026/lab3-dit-vae/artifacts/figures/fig03_cfg_grids.png"
 CFG_PANELS = {0: (15, 293), 1: (315, 594), 2: (615, 894), 3: (915, 1194),
               5: (1216, 1494), 10: (1516, 1794)}
